@@ -126,7 +126,13 @@ public sealed partial class PaneViewModel
     private async Task ResortAsync()
     {
         if (_entries.Count == 0)
+        {
+            // Nothing left to sort, but a view still showing items (e.g. its folder was just emptied) must be cleared.
+            if (_sortedAll.Count > 0)
+                ApplySorted([]);
             return;
+        }
+
         var token = _load?.Token ?? CancellationToken.None;
         try
         {
@@ -307,9 +313,18 @@ public sealed partial class PaneViewModel
         {
             foreach (var path in removed)
                 RemoveEntry(path);
-            foreach (var entry in added)
-                _entries[entry.FullPath] = entry;
-            _ = ResortAsync();
+            if (added.Count == 0)
+            {
+                // Removal-only burst (bulk delete, move out): what remains is still in sorted order, so prune in one
+                // pass instead of re-sorting. This also publishes an emptied folder as empty.
+                PublishRemaining();
+            }
+            else
+            {
+                foreach (var entry in added)
+                    _entries[entry.FullPath] = entry;
+                _ = ResortAsync();
+            }
         }
 
         // Git status, sync state… of the changed items: one run after the burst of changes settles.
@@ -395,8 +410,29 @@ public sealed partial class PaneViewModel
 
         foreach (var path in removed)
             RemoveEntry(path);
-        _sortedAll = [.. _sortedAll.Where(m => _entries.ContainsKey(m.FullPath))];
+        PublishRemaining();
+    }
+
+    /// <summary>Drops items no longer in <see cref="_entries"/> from the view, keeping the current order.</summary>
+    private void PublishRemaining()
+    {
+        _sortedAll = KeepListed(_sortedAll, _entries);
         ApplyView();
+    }
+
+    /// <summary>The items of <paramref name="sorted"/> still present in <paramref name="entries"/>, in the same order.</summary>
+    internal static List<FileItemViewModel> KeepListed(List<FileItemViewModel> sorted, IReadOnlyDictionary<string, FileEntry> entries)
+    {
+        if (entries.Count == 0)
+            return [];
+        var kept = new List<FileItemViewModel>(Math.Min(entries.Count, sorted.Count));
+        foreach (var model in sorted)
+        {
+            if (entries.ContainsKey(model.FullPath))
+                kept.Add(model);
+        }
+
+        return kept;
     }
 
     private sealed class ItemComparer(FileEntryComparer inner) : IComparer<FileItemViewModel>

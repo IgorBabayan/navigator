@@ -383,3 +383,40 @@ public sealed class PlatformParsingTests
         Assert.IsTrue(VolumeProvider.ShouldShow("/net/share", DriveType.Network, "nfs4"));
     }
 }
+
+[TestClass]
+public sealed class PaneListingTests
+{
+    private static List<FileItemViewModel> Items(int count)
+    {
+        var context = new ItemDisplayContext(new Localizer(), showExtensions: true);
+        return [.. Enumerable.Range(0, count).Select(i => new FileItemViewModel(
+            new FileEntry($"item{i:000}.txt", $"/d/item{i:000}.txt", false, i, DateTime.UtcNow, DateTime.UtcNow, FileAttributes.Normal), context))];
+    }
+
+    [TestMethod]
+    public void KeepListed_EverythingDeleted_ReturnsEmptyView()
+    {
+        // Select all + delete in a folder: more changes than the incremental path takes, nothing left in the listing.
+        var sorted = Items(200);
+        var entries = new Dictionary<string, FileEntry>(PathUtil.Comparer);
+
+        var kept = PaneViewModel.KeepListed(sorted, entries);
+
+        Assert.AreEqual(0, kept.Count);
+    }
+
+    [TestMethod]
+    public void KeepListed_PartialDelete_KeepsRemainingInSortedOrder()
+    {
+        var sorted = Items(100);
+        var entries = new Dictionary<string, FileEntry>(PathUtil.Comparer);
+        foreach (var item in sorted.Where((_, i) => i % 3 == 0))
+            entries[item.FullPath] = item.Entry;
+
+        var kept = PaneViewModel.KeepListed(sorted, entries);
+
+        // Same instances in the same order: no re-sort and no new view models (keeps selection and thumbnails).
+        CollectionAssert.AreEqual(sorted.Where((_, i) => i % 3 == 0).ToList(), kept);
+    }
+}
