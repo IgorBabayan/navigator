@@ -114,6 +114,46 @@ public sealed class MonitorTests
     }
 
     [TestMethod]
+    public async Task EmptyingTheFolder_ReportsEveryDeletion_NotARemovedFolder()
+    {
+        using var temp = new TempDirectory();
+        var files = Enumerable.Range(0, 150).Select(i => temp.CreateFile($"f{i:000}.txt")).ToList();
+        var folders = Enumerable.Range(0, 20).Select(i => temp.CreateDirectory($"d{i:00}")).ToList();
+        var batches = new List<DirectoryChangeBatch>();
+        using var monitor = new DirectoryMonitor(temp.Path, b =>
+        {
+            lock (batches)
+                batches.Add(b);
+        }, TimeSpan.FromMilliseconds(50));
+
+        foreach (var file in files)
+            File.Delete(file);
+        foreach (var folder in folders)
+            Directory.Delete(folder);
+
+        var expected = files.Concat(folders).Select(p => Path.GetFileName(p)!).ToHashSet(StringComparer.Ordinal);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        HashSet<string> deleted;
+        bool reset;
+        while (true)
+        {
+            lock (batches)
+            {
+                deleted = [.. batches.SelectMany(b => b.Deleted)];
+                reset = batches.Any(b => b.ResetRequired);
+                Assert.IsFalse(batches.Any(b => b.DirectoryRemoved), "the watched folder itself still exists");
+            }
+
+            if (reset || expected.IsSubsetOf(deleted) || DateTime.UtcNow > deadline)
+                break;
+            await Task.Delay(50);
+        }
+
+        // Either every name arrives as a deletion, or the OS dropped events and the view is told to reload.
+        Assert.IsTrue(reset || expected.IsSubsetOf(deleted), "every deleted item is reported");
+    }
+
+    [TestMethod]
     public void Coalescing_Rules()
     {
         var pending = new Dictionary<string, ChangeKind>();
