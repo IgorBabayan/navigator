@@ -111,6 +111,82 @@ public sealed class ItemSelectionTests
         Assert.AreSame(items[10], selection.SelectedItems.Single());
     }
 
+    private static List<FileItemViewModel> Named(params string[] names)
+    {
+        var context = new ItemDisplayContext(Text, showExtensions: true);
+        return [.. names.Select((name, i) => new FileItemViewModel(
+            new FileEntry(name, $"/d/{name}", false, i, DateTime.UtcNow, DateTime.UtcNow, FileAttributes.Normal), context))];
+    }
+
+    private static (List<FileItemViewModel> Items, ItemSelection Selection) Animals()
+    {
+        // Raymond Chen's example list for the classic Win32 ListView incremental search.
+        var items = Named("Cougar", "Leopard", "Lemur", "Lion", "Llama", "Tiger");
+        var selection = new ItemSelection();
+        selection.SetItems(items);
+        return (items, selection);
+    }
+
+    [TestMethod]
+    public void TypeAhead_RepeatedLetterCyclesThenPrefixMatches()
+    {
+        var (items, selection) = Animals();
+        var search = new TypeAheadSearch();
+        Assert.AreSame(items[1], search.Type(selection, "l", 0), "L → first L item");
+        Assert.AreSame(items[2], search.Type(selection, "l", 100), "LL is repeated-letter mode → next L item");
+        Assert.AreSame(items[4], search.Type(selection, "a", 200), "LLA is a prefix → Llama");
+        Assert.AreSame(items[4], selection.SelectedItems.Single());
+    }
+
+    [TestMethod]
+    public void TypeAhead_RepeatedLetterWrapsAndIgnoresLiteralRepeatMatch()
+    {
+        var items = Named("aa.txt", "apple", "zebra");
+        var selection = new ItemSelection();
+        selection.SetItems(items);
+        var search = new TypeAheadSearch();
+        Assert.AreSame(items[0], search.Type(selection, "a", 0), "no focus → search starts at the first item");
+        Assert.AreSame(items[1], search.Type(selection, "A", 50), "repeat (any case) cycles even though 'aa.txt' matches 'aa'");
+        Assert.AreSame(items[0], search.Type(selection, "a", 100), "cycling wraps around");
+    }
+
+    [TestMethod]
+    public void TypeAhead_PrefixKeepsFocusedMatchAndUnmatchedLeavesSelection()
+    {
+        var (items, selection) = Animals();
+        var search = new TypeAheadSearch();
+        search.Type(selection, "l", 0);
+        Assert.AreSame(items[1], search.Type(selection, "e", 100), "'le' still matches the focused Leopard");
+        Assert.AreSame(items[2], search.Type(selection, "m", 200), "'lem' → Lemur");
+        Assert.IsNull(search.Type(selection, "x", 300), "'lemx' matches nothing");
+        Assert.AreSame(items[2], selection.SelectedItems.Single(), "selection unchanged on no match");
+    }
+
+    [TestMethod]
+    public void TypeAhead_PauseStartsNewSearch()
+    {
+        var (items, selection) = Animals();
+        var search = new TypeAheadSearch(timeoutMs: 1000);
+        search.Type(selection, "t", 0);
+        Assert.IsTrue(search.IsActive(1000));
+        Assert.IsFalse(search.IsActive(1001));
+        Assert.AreSame(items[0], search.Type(selection, "c", 2000), "after the timeout 'c' is a fresh search, not 'tc'");
+        Assert.AreEqual("c", search.Text);
+        search.Reset();
+        Assert.IsFalse(search.IsActive(2000));
+    }
+
+    [TestMethod]
+    public void TypeAhead_SingleLetterStartsAfterFocusAndEmptyListIsSafe()
+    {
+        var (items, selection) = Animals();
+        selection.Click(items[3], control: false, shift: false); // Lion
+        var search = new TypeAheadSearch();
+        Assert.AreSame(items[4], search.Type(selection, "l", 0), "first press moves past the focused item");
+        Assert.IsNull(new TypeAheadSearch().Type(new ItemSelection(), "a", 0));
+        Assert.IsNull(search.Type(selection, string.Empty, 10));
+    }
+
     [TestMethod]
     public void ContextMenu_KeepsMultiSelection()
     {

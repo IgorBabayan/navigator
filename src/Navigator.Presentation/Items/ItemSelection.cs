@@ -242,17 +242,27 @@ public sealed class ItemSelection
         RaiseChanged();
     }
 
-    /// <summary>Type-to-select: focuses the next item whose name starts with <paramref name="prefix"/>.</summary>
+    /// <summary>Type-to-select: selects the next item whose name starts with <paramref name="prefix"/> (see <see cref="TypeAheadSearch"/>).</summary>
     public FileItemViewModel? JumpToPrefix(string prefix)
+        => JumpToPrefix(prefix.AsSpan(), includeFocused: prefix.Length > 1);
+
+    /// <summary>
+    /// Selects the first item, scanning forward from the focus and wrapping around, whose display name starts with
+    /// <paramref name="prefix"/> (case-insensitive). With <paramref name="includeFocused"/> the scan starts at the focused
+    /// item itself, otherwise just after it. Without a focus the scan starts at the first item. Returns <c>null</c> and
+    /// leaves the selection untouched when nothing matches.
+    /// </summary>
+    public FileItemViewModel? JumpToPrefix(ReadOnlySpan<char> prefix, bool includeFocused)
     {
-        if (_items.Count == 0 || string.IsNullOrEmpty(prefix))
+        var count = _items.Count;
+        if (count == 0 || prefix.IsEmpty)
             return null;
 
-        var start = Math.Max(0, FocusIndex);
-        for (var offset = prefix.Length == 1 ? 1 : 0; offset <= _items.Count; offset++)
+        var start = FocusIndex < 0 || FocusIndex >= count ? 0 : includeFocused ? FocusIndex : FocusIndex + 1;
+        for (var offset = 0; offset < count; offset++)
         {
-            var index = (start + offset) % _items.Count;
-            if (_items[index].DisplayName.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
+            var index = (start + offset) % count;
+            if (_items[index].DisplayName.AsSpan().StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
             {
                 Click(_items[index], control: false, shift: false);
                 return _items[index];
