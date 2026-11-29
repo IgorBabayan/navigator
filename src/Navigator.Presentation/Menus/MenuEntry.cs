@@ -79,6 +79,12 @@ public sealed class MenuEntry
     /// <summary>Shown as an icon button in the strip on top of the menu instead of as a row.</summary>
     public bool InStrip { get; init; }
 
+    /// <summary>Short text under the icon in the strip ("Paste" for "Paste into folder"); null uses <see cref="Label"/>.</summary>
+    public string? Caption { get; init; }
+
+    /// <summary>What the strip writes under the icon; the full <see cref="Label"/> stays for the tooltip and screen readers.</summary>
+    public string StripCaption => Caption ?? Label;
+
     /// <summary>Appears in the main list only while Shift is held; otherwise it moves under "Show more options".</summary>
     public bool ShiftOnly { get; init; }
 
@@ -122,6 +128,9 @@ public readonly record struct CommandEntry(ICommand Command, string Label, strin
 
     public bool InStrip { get; init; }
 
+    /// <summary>See <see cref="MenuEntry.Caption"/>.</summary>
+    public string? Caption { get; init; }
+
     public bool ShiftOnly { get; init; }
 
     public bool SingleOnly { get; init; }
@@ -154,6 +163,7 @@ public readonly record struct CommandEntry(ICommand Command, string Label, strin
             IsEnabled = runnable,
             IsChecked = IsChecked,
             InStrip = InStrip,
+            Caption = Caption,
             ShiftOnly = ShiftOnly,
             SingleOnly = SingleOnly,
             Scopes = Scopes,
