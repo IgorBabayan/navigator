@@ -173,6 +173,29 @@ public sealed class PaneMenuTests
     }
 
     [TestMethod]
+    public void Strip_CaptionsAreShort_FullLabelsStayForTooltips()
+    {
+        var single = PaneMenuComposer.ForItems(Input([File("a.txt")])).Where(e => e.InStrip).ToList();
+        CollectionAssert.AreEqual(Labels(single), single.Select(e => e.StripCaption).ToList());
+
+        var folder = PaneMenuComposer.ForItems(Input([Folder("photos")])).Where(e => e.InStrip).ToList();
+        var pasteInto = folder.Single(e => e.Label == Text["Command.PasteInto"]);
+        Assert.AreEqual(Text["Command.Paste"], pasteInto.StripCaption);
+
+        var several = PaneMenuComposer.ForItems(Input([File("a.txt"), File("b.txt")])).Where(e => e.InStrip).ToList();
+        var bulkRename = several.Single(e => e.Label == Text["Command.BulkRename"]);
+        Assert.AreEqual(Text["Command.Rename"], bulkRename.StripCaption);
+    }
+
+    [TestMethod]
+    public void StripCaption_FallsBackToLabel()
+    {
+        Assert.AreEqual("Open", new MenuEntry { Label = "Open" }.StripCaption);
+        Assert.AreEqual("Paste", new MenuEntry { Label = "Paste into folder", Caption = "Paste" }.StripCaption);
+        Assert.AreEqual("Rename", new CommandEntry(new Probe(), "Rename items…", "Rename") { Caption = "Rename" }.Build().StripCaption);
+    }
+
+    [TestMethod]
     public void HiddenCommands_AreLeftOut()
     {
         var commands = Commands() with { RunAsAdministrator = Blocked, CreateShortcut = Blocked };

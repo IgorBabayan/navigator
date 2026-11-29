@@ -201,6 +201,18 @@
     <Setter Property="Padding" Value="2,0" />
     <Setter Property="Cursor" Value="Arrow" />
   </Style>
+  <!-- Strip button: icon over a caption, like Windows 11 Explorer's labeled context menu -->
+  <Style Selector="Button.striptool">
+    <Setter Property="MinWidth" Value="56" />
+    <Setter Property="MaxWidth" Value="80" />
+    <Setter Property="Padding" Value="6,8,6,6" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.striptool TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource Font.Caption}" />
+  </Style>
   <Style Selector="MenuItem.quickactions:pointerover /template/ Border#PART_LayoutRoot, MenuItem.quickactions:selected /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{x:Null}" />
   </Style>

@@ -14,7 +14,7 @@ using Navigator.Presentation.Services;
 namespace Navigator.App.Views;
 
 /// <summary>
-/// Draws a <see cref="PaneMenu"/> as an Avalonia context menu: the strip entries become a row of icon buttons on top,
+/// Draws a <see cref="PaneMenu"/> as an Avalonia context menu: the strip entries become a row of captioned icon buttons on top,
 /// the rest become rows. Sub-menus that are produced on demand (applications, "Send to", the shell's own entries) fill
 /// the first time they open. Closing the menu releases the composed menu and every bitmap it created.
 /// </summary>
@@ -112,20 +112,24 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
 
     private MenuItem Strip(ContextMenu menu, List<MenuEntry> entries)
     {
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Left };
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
         foreach (var action in entries)
         {
+            // Windows 11 look: the icon over a short caption. Plain panel + text block, no templates, so the strip stays cheap.
+            var face = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
+            // The strip's commands (Cut, Copy, Paste, Rename, Delete, Properties) use the OS's own pictures.
+            face.Children.Add(new IconView { Kind = action.Glyph, OsGlyph = action.Glyph, Width = GlyphSize, Height = GlyphSize, HorizontalAlignment = HorizontalAlignment.Center });
+            face.Children.Add(new TextBlock { Text = action.StripCaption, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
             var tool = new Button
             {
-                // The strip's commands (Cut, Copy, Paste, Rename, Delete, Properties) use the OS's own pictures.
-                Content = new IconView { Kind = action.Glyph, OsGlyph = action.Glyph, Width = GlyphSize, Height = GlyphSize },
+                Content = face,
                 Command = action.Command,
                 CommandParameter = action.Parameter,
             };
             if (!action.IsEnabled)
                 tool.IsEnabled = false;
             tool.Classes.Add("subtle");
-            tool.Classes.Add("icon");
+            tool.Classes.Add("striptool");
             Avalonia.Automation.AutomationProperties.SetName(tool, action.Label);
             ToolTip.SetTip(tool, GestureText(action.GestureId) is { } keys ? $"{action.Label} ({keys})" : action.Label);
             tool.Click += (_, _) => menu.Close();

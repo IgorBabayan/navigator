@@ -186,15 +186,20 @@ public static class PaneMenuComposer
             Optional(run.RotateLeft, text["Command.RotateLeft"], "RotateLeft"),
             MenuEntry.Divider(),
 
-            // Strip: always present (disabled when not applicable) so the row keeps its shape.
+            // Strip: always present (disabled when not applicable) so the row keeps its shape. Each button shows its icon
+            // over a short caption (Windows 11 style); the full label is the tooltip.
             new CommandEntry(run.Cut, text["Command.Cut"], "Cut") { InStrip = true, Show = true, GestureId = "item.cut" }.Build(),
             new CommandEntry(run.Copy, text["Command.Copy"], "Copy") { InStrip = true, Show = true, GestureId = "item.copy" }.Build(),
             picked.IsSingle && picked.OnlyFolders
-                ? new CommandEntry(run.PasteIntoFolder, text["Command.PasteInto"], "Paste") { InStrip = true, Show = true, GestureId = "item.paste" }.Build()
+                ? new CommandEntry(run.PasteIntoFolder, text["Command.PasteInto"], "Paste")
+                {
+                    InStrip = true, Show = true, GestureId = "item.paste", Caption = text["Command.Paste"],
+                }.Build()
                 : new CommandEntry(run.Paste, text["Command.Paste"], "Paste") { InStrip = true, Show = true, GestureId = "item.paste" }.Build(),
             new CommandEntry(run.Rename, text[picked.Count > 1 ? "Command.BulkRename" : "Command.Rename"], "Rename")
             {
                 InStrip = true, Show = true, GestureId = picked.Count > 1 ? "item.multiRename" : "item.rename", Scopes = LocalOrRemote,
+                Caption = text["Command.Rename"],
             }.Build(),
             new CommandEntry(run.Delete, text["Command.Delete"], "Delete")
             {
