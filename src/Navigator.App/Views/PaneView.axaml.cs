@@ -41,8 +41,7 @@ public sealed partial class PaneView : UserControl
     private FileItemViewModel? _pressedItem;
     private Point _pressPoint;
     private bool _dragging;
-    private string _typeAhead = string.Empty;
-    private long _typeAheadAt;
+    private readonly TypeAheadSearch _typeAhead = new();
     private FileItemViewModel? _renaming;
     private bool _renameEnding;
     private long _columnsNavigatedAt;
@@ -182,6 +181,7 @@ public sealed partial class PaneView : UserControl
         }
 
         CancelRename();
+        _typeAhead.Reset();
         _pane = pane;
         RebuildPluginHeaders();
         if (pane is null)
@@ -213,6 +213,7 @@ public sealed partial class PaneView : UserControl
                 break;
             case nameof(PaneViewModel.Location):
                 CancelRename();
+                _typeAhead.Reset();
                 FilterBar.IsVisible = false;
                 Scroller.Offset = default;
                 break;
@@ -786,6 +787,7 @@ public sealed partial class PaneView : UserControl
         }
         else if (e.Key == Key.Escape)
         {
+            _typeAhead.Reset();
             _pane.Selection.Clear();
             e.Handled = true;
         }
@@ -800,12 +802,12 @@ public sealed partial class PaneView : UserControl
     }
 
     /// <summary>
-    /// A type-to-select prefix is being typed (a key within the last second): the space bar then belongs to the prefix
+    /// A type-to-select prefix is being typed (a key within the timeout): the space bar then belongs to the prefix
     /// ("my file") instead of opening Quick Look.
     /// </summary>
-    internal bool IsTypingAhead => _typeAhead.Length > 0 && Environment.TickCount64 - _typeAheadAt <= 1000;
+    internal bool IsTypingAhead => _typeAhead.IsActive(Environment.TickCount64);
 
-    /// <summary>Type-to-select: typed characters within one second build a prefix.</summary>
+    /// <summary>Type-to-select with Explorer semantics (repeated letter cycles, mixed letters match a prefix): see <see cref="TypeAheadSearch"/>.</summary>
     private void OnTextInput(object? sender, TextInputEventArgs e)
     {
         if (_pane is null || string.IsNullOrEmpty(e.Text) || e.Source is TextBox)
@@ -817,10 +819,11 @@ public sealed partial class PaneView : UserControl
             return;
         }
 
-        var now = Environment.TickCount64;
-        _typeAhead = now - _typeAheadAt > 1000 ? e.Text : _typeAhead + e.Text;
-        _typeAheadAt = now;
-        if (_pane.Selection.JumpToPrefix(_typeAhead) is { } item)
+        // Control characters (Backspace, Enter, Tab, Esc arriving as text on some platforms) never join the prefix.
+        if (char.IsControl(e.Text[0]))
+            return;
+
+        if (_typeAhead.Type(_pane.Selection, e.Text, Environment.TickCount64) is { } item)
             OnScrollIntoView(this, item);
         e.Handled = true;
     }
