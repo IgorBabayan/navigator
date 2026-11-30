@@ -57,6 +57,8 @@ public sealed class HashRowViewModel(HashKind kind, string path) : ObservableObj
 }
 
 /// <summary>Platform services behind the Properties window's tabs.</summary>
+/// <param name="Attributes">Attribute editing, size on disk and "Unblock"; null keeps read-only editable only.</param>
+/// <param name="Confirm">Asks before something irreversible (removing a file's properties); null leaves such actions out.</param>
 public sealed record PropertiesServices(
     Localizer Localizer,
     IFileOwnershipProvider Ownership,
@@ -64,7 +66,9 @@ public sealed record PropertiesServices(
     ISignatureVerifier Signatures,
     IAppCompatibilityStore Compatibility,
     IFolderIconService FolderIcons,
-    IPreviousVersionsProvider PreviousVersions);
+    IPreviousVersionsProvider PreviousVersions,
+    IItemAttributeService? Attributes = null,
+    Func<Services.ConfirmRequest, Task<Services.ConfirmResponse>>? Confirm = null);
 
 /// <summary>
 /// Properties window with the tabs Explorer shows for the item:
@@ -85,7 +89,10 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
     private readonly IFileOwnershipProvider _ownership;
     private readonly PropertiesServices _services;
     private readonly string? _probePath;
+    private readonly IItemAttributeService _attributeService;
     private IReadOnlyList<PropertyRow> _general = [];
+    private DownloadMark? _downloadMark;
+    private string? _unblockMessage;
     private bool _isCalculating;
     private bool _hasSecurity;
     private bool _hasSignatures;
@@ -105,6 +112,8 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
         _localizer = localizer;
         _ownership = services.Ownership;
         _services = services;
+        _attributeService = services.Attributes ?? PortableItemAttributeService.Instance;
+        UnblockCommand = new AsyncRelayCommand(UnblockAsync, () => _downloadMark is not null);
         Title = paths.Count == 1 ? Path.GetFileName(PathUtil.TrimTrailingSeparator(paths[0])) : localizer.Format("Status.Selected", paths.Count);
         IsSingleFile = paths.Count == 1 && File.Exists(paths[0]);
         if (IsSingleFile)
@@ -115,6 +124,8 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
 
         ComputeHashCommand = new AsyncRelayCommand<HashRowViewModel>(row => row?.ComputeAsync(_lifetime.Token) ?? Task.CompletedTask);
         var isFolder = paths.Count == 1 && Directory.Exists(paths[0]);
+        if (paths.Count > 0 && paths.All(p => File.Exists(p) || Directory.Exists(p)))
+            Attributes = new AttributesViewModel(paths, _attributeService, localizer, _lifetime.Token);
         IconKey = paths.Count > 1 ? "Multiple" : isFolder ? "Folder" : ItemCategories.FromExtension(Path.GetExtension(paths[0]).ToLowerInvariant()).ToString();
 
         if (paths.Count == 1 && (IsSingleFile || isFolder))
@@ -128,7 +139,7 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
             if (IsSingleFile)
             {
                 Signatures = new SignaturesTabViewModel(path, services.Signatures, localizer, _lifetime.Token);
-                Details = new DetailsTabViewModel(path, localizer, _lifetime.Token);
+                Details = new DetailsTabViewModel(path, localizer, _lifetime.Token, services.Confirm);
                 if (ShortcutFileReader.IsSupported(path))
                     Shortcut = new ShortcutTabViewModel(path, localizer, _lifetime.Token);
                 if (services.Compatibility.IsSupported(path))
@@ -186,6 +197,48 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
 
     public bool HasFolderIcon => FolderIcon is not null;
 
+    /// <summary>Attribute check boxes of the General tab (null for items that are gone).</summary>
+    public AttributesViewModel? Attributes { get; }
+
+    /// <summary>"This file came from another computer and might be blocked": the download mark, or null.</summary>
+    public DownloadMark? DownloadMark
+    {
+        get => _downloadMark;
+        private set
+        {
+            if (SetProperty(ref _downloadMark, value))
+            {
+                OnPropertyChanged(nameof(IsBlocked));
+                OnPropertyChanged(nameof(DownloadSource));
+                OnPropertyChanged(nameof(HasDownloadSource));
+                UnblockCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool IsBlocked => _downloadMark is not null;
+
+    /// <summary>Where the file was downloaded from, when recorded.</summary>
+    public string DownloadSource => _downloadMark?.Source ?? _downloadMark?.Referrer ?? string.Empty;
+
+    public bool HasDownloadSource => DownloadSource.Length > 0;
+
+    /// <summary>The result of the last "Unblock" (shown under the General tab's security note).</summary>
+    public string? UnblockMessage
+    {
+        get => _unblockMessage;
+        private set
+        {
+            if (SetProperty(ref _unblockMessage, value))
+                OnPropertyChanged(nameof(HasUnblockMessage));
+        }
+    }
+
+    public bool HasUnblockMessage => !string.IsNullOrEmpty(_unblockMessage);
+
+    /// <summary>Removes the download mark, so the file opens without the "downloaded from the Internet" warnings.</summary>
+    public IAsyncRelayCommand UnblockCommand { get; }
+
     /// <summary>
     /// A tab became visible ("shortcut", "compatibility", "signatures", "security", "details", "versions",
     /// "customize"): its data is loaded once.
@@ -229,14 +282,22 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _isCalculating, value);
     }
 
-    /// <summary>Reads the General tab and, at the same time, decides which conditional tabs apply.</summary>
+    /// <summary>
+    /// Reads the General tab and, at the same time, decides which conditional tabs apply, reads the attribute check
+    /// boxes and looks for a download mark.
+    /// </summary>
     public async Task LoadAsync()
     {
         var probe = ProbeTabsAsync();
+        var attributes = LoadAttributesAsync();
+        var mark = LoadDownloadMarkAsync();
         IsCalculating = true;
         try
         {
-            General = await Task.Run(Build, _lifetime.Token).ConfigureAwait(true);
+            var token = _lifetime.Token;
+            var unit = Paths.Count > 0 ? await QuietlyAsync(_attributeService.GetAllocationUnitAsync(Paths[0], token)).ConfigureAwait(true) : null;
+            var allocated = IsSingleFile ? await QuietlyAsync(_attributeService.GetAllocatedSizeAsync(Paths[0], token)).ConfigureAwait(true) : null;
+            General = await Task.Run(() => Build(unit ?? 0, allocated), token).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -246,7 +307,71 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
             IsCalculating = false;
         }
 
-        await probe.ConfigureAwait(true);
+        await Task.WhenAll(probe, attributes, mark).ConfigureAwait(true);
+    }
+
+    /// <summary>A platform query that may fail (a tool missing, a volume gone): its answer, or null.</summary>
+    private static async Task<long?> QuietlyAsync(Task<long?> query)
+    {
+        try
+        {
+            return await query.ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task LoadAttributesAsync()
+    {
+        if (Attributes is null)
+            return;
+        try
+        {
+            await Attributes.LoadAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task LoadDownloadMarkAsync()
+    {
+        if (!IsSingleFile)
+            return;
+        try
+        {
+            DownloadMark = await _attributeService.GetDownloadMarkAsync(Paths[0], _lifetime.Token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or InvalidOperationException)
+        {
+        }
+    }
+
+    private async Task UnblockAsync()
+    {
+        if (!IsSingleFile)
+            return;
+        try
+        {
+            if (await _attributeService.RemoveDownloadMarkAsync(Paths[0], _lifetime.Token).ConfigureAwait(true))
+            {
+                DownloadMark = null;
+                UnblockMessage = _localizer["Properties.Unblocked"];
+            }
+            else
+            {
+                UnblockMessage = _localizer["Properties.UnblockFailed"];
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            UnblockMessage = _localizer["Properties.UnblockFailed"] + " " + ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>
@@ -271,32 +396,39 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
         }
     }
 
-    private List<PropertyRow> Build()
+    /// <param name="allocationUnit">Cluster size, for "Size on disk" of folders and several items (0: not shown).</param>
+    /// <param name="allocatedFile">Size on disk of a single file, as the platform reports it (null: not shown).</param>
+    private List<PropertyRow> Build(long allocationUnit, long? allocatedFile)
     {
         var culture = _localizer.Culture;
         var rows = new List<PropertyRow>();
         if (Paths.Count > 1)
         {
-            long total = 0;
+            long total = 0, allocatedTotal = 0;
             int files = 0, folders = 0;
             foreach (var path in Paths)
             {
                 _lifetime.Token.ThrowIfCancellationRequested();
                 if (Directory.Exists(path))
                 {
-                    var statistics = FolderStatisticsCalculator.Calculate(path, cancellationToken: _lifetime.Token);
+                    var statistics = FolderStatisticsCalculator.Calculate(path, allocationUnit, cancellationToken: _lifetime.Token);
                     total += statistics.TotalBytes;
+                    allocatedTotal += statistics.AllocatedBytes;
                     files += statistics.FileCount;
                     folders += statistics.FolderCount + 1;
                 }
                 else if (File.Exists(path))
                 {
-                    total += new FileInfo(path).Length;
+                    var length = new FileInfo(path).Length;
+                    total += length;
+                    allocatedTotal += ItemAttributes.RoundUp(length, allocationUnit);
                     files++;
                 }
             }
 
             rows.Add(new PropertyRow(_localizer["Property.Size"], ByteSize.Format(total, culture)));
+            if (allocationUnit > 0)
+                rows.Add(new PropertyRow(_localizer["Property.SizeOnDisk"], ByteSize.Format(allocatedTotal, culture)));
             rows.Add(new PropertyRow(_localizer["Property.Contains"], _localizer.Format("Property.ContainsValue", files, folders)));
             rows.Add(new PropertyRow(_localizer["Property.Location"], Path.GetDirectoryName(Paths[0]) ?? string.Empty));
             return rows;
@@ -310,14 +442,18 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
 
         if (isDirectory)
         {
-            var statistics = FolderStatisticsCalculator.Calculate(single, cancellationToken: _lifetime.Token);
+            var statistics = FolderStatisticsCalculator.Calculate(single, allocationUnit, cancellationToken: _lifetime.Token);
             rows.Add(new PropertyRow(_localizer["Property.Size"], ByteSize.Format(statistics.TotalBytes, culture) + (statistics.IsPartial ? " *" : string.Empty)));
+            if (allocationUnit > 0)
+                rows.Add(new PropertyRow(_localizer["Property.SizeOnDisk"], ByteSize.Format(statistics.AllocatedBytes, culture)));
             rows.Add(new PropertyRow(_localizer["Property.Contains"], _localizer.Format("Property.ContainsValue", statistics.FileCount, statistics.FolderCount)));
         }
         else
         {
             var length = ((FileInfo)info).Length;
             rows.Add(new PropertyRow(_localizer["Property.Size"], $"{ByteSize.Format(length, culture)} ({length.ToString("N0", culture)} {_localizer["Units.Bytes"]})"));
+            if (allocatedFile is { } onDisk)
+                rows.Add(new PropertyRow(_localizer["Property.SizeOnDisk"], $"{ByteSize.Format(onDisk, culture)} ({onDisk.ToString("N0", culture)} {_localizer["Units.Bytes"]})"));
         }
 
         rows.Add(new PropertyRow(_localizer["Property.Created"], info.CreationTime.ToString("F", culture)));

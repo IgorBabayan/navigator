@@ -76,6 +76,7 @@ internal static class CompositionRoot
         services.AddSingleton(_ => PlatformServices.CreateAppCompatibility());
         services.AddSingleton(_ => PlatformServices.CreateFolderIcons());
         services.AddSingleton(_ => PlatformServices.CreatePreviousVersions());
+        services.AddSingleton(_ => PlatformServices.CreateItemAttributes());
         services.AddSingleton(provider => PlatformServices.CreateSystemIcons(provider.GetRequiredService<IPlatformInfo>(), provider.GetRequiredService<IKnownFolderProvider>()));
         services.AddSingleton(_ => PlatformServices.CreateShellMenus());
         services.AddSingleton(provider => new ItemActionServices(
@@ -119,7 +120,10 @@ internal static class CompositionRoot
             provider.GetRequiredService<ISignatureVerifier>(),
             provider.GetRequiredService<IAppCompatibilityStore>(),
             provider.GetRequiredService<IFolderIconService>(),
-            provider.GetRequiredService<IPreviousVersionsProvider>()));
+            provider.GetRequiredService<IPreviousVersionsProvider>(),
+            provider.GetRequiredService<IItemAttributeService>(),
+            // Resolved when asked: the dialog service itself opens the Properties window with these services.
+            request => provider.GetRequiredService<IDialogService>().ConfirmAsync(request)));
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<ThumbnailProvider>();

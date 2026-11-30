@@ -220,6 +220,18 @@ public static class PlatformServices
     public static ISecurityInfoProvider CreateSecurityInfo(IFileOwnershipProvider ownership)
         => OperatingSystem.IsWindows() ? new WindowsSecurityInfoProvider() : new UnixSecurityInfoProvider(ownership);
 
+    /// <summary>Attribute editing, size on disk and "Unblock" for the Properties window.</summary>
+    public static IItemAttributeService CreateItemAttributes()
+    {
+        if (OperatingSystem.IsWindows())
+            return new WindowsItemAttributeService();
+        if (OperatingSystem.IsMacOS())
+            return new MacItemAttributeService();
+        if (OperatingSystem.IsLinux())
+            return new LinuxItemAttributeService();
+        return PortableItemAttributeService.Instance;
+    }
+
     /// <summary>Per-program compatibility layers (Windows only).</summary>
     public static IAppCompatibilityStore CreateAppCompatibility()
         => OperatingSystem.IsWindows() ? new WindowsAppCompatibilityStore() : new UnsupportedAppCompatibilityStore();
