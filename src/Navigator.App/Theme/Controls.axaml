@@ -122,6 +122,29 @@
   <Style Selector="Button.subtle:disabled c|IconView, Button.subtle:disabled TextBlock">
     <Setter Property="Opacity" Value="0.4" />
   </Style>
+  <!--
+    Details header resize grip (ColumnHeader): Fluent has no template for a bare Thumb, and an untemplated Thumb draws
+    nothing and so cannot be grabbed. The transparent background makes the whole 6 px strip hit-testable; the divider
+    line shows while the header row is hovered (as in Explorer) and turns accent while dragging.
+  -->
+  <Style Selector="Thumb.columnGrip">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}">
+          <Border x:Name="PART_Divider" Width="1" Margin="0,8" HorizontalAlignment="Center" Background="{DynamicResource Brush.StrokeStrong}" Opacity="0" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="c|DetailsCellsPanel:pointerover Thumb.columnGrip /template/ Border#PART_Divider">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Thumb.columnGrip:pressed /template/ Border#PART_Divider">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource Accent.Brush}" />
+  </Style>
+
   <Style Selector="Button.icon, ToggleButton.icon">
     <Setter Property="Width" Value="{DynamicResource Size.Control}" />
     <Setter Property="Height" Value="{DynamicResource Size.Control}" />

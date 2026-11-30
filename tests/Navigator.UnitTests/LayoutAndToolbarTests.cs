@@ -94,6 +94,75 @@ public sealed class ColumnOrderTests
 }
 
 [TestClass]
+public sealed class ColumnWidthsTests
+{
+    [TestMethod]
+    public void Resize_AddsTheDragDeltaWithinBounds()
+    {
+        Assert.AreEqual(150, ColumnWidths.Resize(120, 30));
+        Assert.AreEqual(90, ColumnWidths.Resize(120, -30));
+        Assert.AreEqual(ColumnWidths.Min, ColumnWidths.Resize(120, -500), "a column never collapses below the minimum");
+        Assert.AreEqual(ColumnWidths.Max, ColumnWidths.Resize(1100, 500));
+    }
+
+    [TestMethod]
+    public void Resize_IgnoresAnUnusableDelta()
+    {
+        Assert.AreEqual(120, ColumnWidths.Resize(120, double.NaN));
+        Assert.AreEqual(120, ColumnWidths.Resize(120, double.PositiveInfinity));
+    }
+
+    [TestMethod]
+    public void Clamp_FallsBackForBrokenWidths()
+    {
+        Assert.AreEqual(200, ColumnWidths.Clamp(200, 100));
+        Assert.AreEqual(ColumnWidths.Min, ColumnWidths.Clamp(10, 100));
+        Assert.AreEqual(ColumnWidths.Max, ColumnWidths.Clamp(9999, 100));
+        Assert.AreEqual(100, ColumnWidths.Clamp(double.NaN, 100));
+        Assert.AreEqual(100, ColumnWidths.Clamp(double.NegativeInfinity, 100));
+        Assert.AreEqual(100, ColumnWidths.Clamp(0, 100), "0 is what an older file without a width gives");
+        Assert.AreEqual(100, ColumnWidths.Clamp(-5, 100));
+    }
+
+    [TestMethod]
+    public void Coerce_ClampsLiveWidthsAndKeepsTheCurrentOneForNonNumbers()
+    {
+        Assert.AreEqual(ColumnWidths.Min, ColumnWidths.Coerce(-300, 200), "an overshooting drag stops at the minimum");
+        Assert.AreEqual(ColumnWidths.Max, ColumnWidths.Coerce(1e6, 200));
+        Assert.AreEqual(250, ColumnWidths.Coerce(250, 200));
+        Assert.AreEqual(200, ColumnWidths.Coerce(double.NaN, 200));
+    }
+
+    [TestMethod]
+    public void Default_MatchesTheDefaultColumnSettings()
+    {
+        foreach (var column in new FilesAndFoldersSettings().Columns)
+            Assert.AreEqual(column.Width, ColumnWidths.Default(column.Id), column.Id);
+        Assert.AreEqual(ColumnWidths.PluginDefault, ColumnWidths.Default("git.status"));
+    }
+
+    [TestMethod]
+    public void Sanitize_RepairsStoredColumnWidths()
+    {
+        var settings = new AppSettings();
+        settings.FilesAndFolders.Columns =
+        [
+            new ColumnSetting { Id = "name", Width = double.NaN },
+            new ColumnSetting { Id = "modified", Width = 0 },
+            new ColumnSetting { Id = "type", Width = 5000 },
+            new ColumnSetting { Id = "size", Width = 12 },
+            new ColumnSetting { Id = "tags", Width = 260 },
+            null!,
+        ];
+
+        SettingsStore.Sanitize(settings);
+
+        CollectionAssert.AreEqual(new[] { "name", "modified", "type", "size", "tags" }, settings.FilesAndFolders.Columns.Select(c => c.Id).ToArray());
+        CollectionAssert.AreEqual(new[] { 320d, 170, ColumnWidths.Max, ColumnWidths.Min, 260 }, settings.FilesAndFolders.Columns.Select(c => c.Width).ToArray());
+    }
+}
+
+[TestClass]
 public sealed class ToolbarLayoutTests
 {
     [TestMethod]
