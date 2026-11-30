@@ -276,16 +276,40 @@ public sealed class SettingsSearchTests
 [TestClass]
 public sealed class CaptionButtonTests
 {
-    [TestMethod]
-    public void MainWindow_HidesFullScreenCaptionButton()
-    {
-        var xaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Navigator.App", "Views", "MainWindow.axaml"));
-        var style = xaml.IndexOf("WindowDrawnDecorations /template/ Button#PART_FullScreenButton", StringComparison.Ordinal);
+    private const string FullScreenButtonSelector = "WindowDrawnDecorations /template/ Button#PART_FullScreenButton";
 
-        Assert.IsTrue(style >= 0, "the full-screen caption button style is missing");
-        var end = xaml.IndexOf("</Style>", style, StringComparison.Ordinal);
-        StringAssert.Contains(xaml[style..end], "<Setter Property=\"IsVisible\" Value=\"False\" />");
+    [TestMethod]
+    public void AppTheme_CollapsesFullScreenCaptionButton()
+    {
+        var style = FullScreenButtonStyle();
+
+        StringAssert.Contains(style, "<Setter Property=\"Width\" Value=\"0\" />");
+        StringAssert.Contains(style, "<Setter Property=\"MinWidth\" Value=\"0\" />");
+        StringAssert.Contains(style, "<Setter Property=\"Opacity\" Value=\"0\" />");
+        StringAssert.Contains(style, "<Setter Property=\"IsHitTestVisible\" Value=\"False\" />");
     }
+
+    [TestMethod]
+    public void AppTheme_DoesNotHideFullScreenCaptionButtonWithIsVisible()
+    {
+        // A style-set IsVisible=False keeps the button's width in the caption panel: an empty gap right of Close.
+        Assert.IsFalse(FullScreenButtonStyle().Contains("Property=\"IsVisible\"", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void MainWindow_DoesNotStyleCaptionButtons()
+        => Assert.IsFalse(ReadAppFile("Views", "MainWindow.axaml").Contains(FullScreenButtonSelector, StringComparison.Ordinal));
+
+    private static string FullScreenButtonStyle()
+    {
+        var xaml = ReadAppFile("Theme", "Controls.axaml");
+        var start = xaml.IndexOf(FullScreenButtonSelector, StringComparison.Ordinal);
+        Assert.IsTrue(start >= 0, "the full-screen caption button style is missing");
+        return xaml[start..xaml.IndexOf("</Style>", start, StringComparison.Ordinal)];
+    }
+
+    private static string ReadAppFile(params string[] path)
+        => File.ReadAllText(Path.Combine([RepositoryRoot(), "src", "Navigator.App", .. path]));
 
     private static string RepositoryRoot()
     {

@@ -28,10 +28,6 @@
     <Style Selector="WindowDrawnDecorations /template/ Panel#PART_TitleTextPanel > TextBlock">
       <Setter Property="IsVisible" Value="False" />
     </Style>
-    <!-- No full-screen caption button: only minimize, maximize/restore and close are shown. -->
-    <Style Selector="WindowDrawnDecorations /template/ Button#PART_FullScreenButton">
-      <Setter Property="IsVisible" Value="False" />
-    </Style>
     <!-- Settings → Appearance → "Show labels on toolbar buttons" off: buttons become icon-only (tooltips stay). -->
     <Style Selector="StackPanel.noLabels TextBlock.toolbarLabel">
       <Setter Property="IsVisible" Value="False" />
