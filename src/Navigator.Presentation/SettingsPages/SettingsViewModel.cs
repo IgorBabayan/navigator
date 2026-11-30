@@ -741,8 +741,6 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool SidebarShowTrash { get => S.Sidebar.ShowTrash; set => Set("sidebarOptions", value, s => s.Sidebar.ShowTrash, (s, v) => s.Sidebar.ShowTrash = v); }
 
-    public bool SidebarShowFolderTree { get => S.Sidebar.ShowFolderTree; set => Set("sidebarOptions", value, s => s.Sidebar.ShowFolderTree, (s, v) => s.Sidebar.ShowFolderTree = v); }
-
     public bool SidebarExpandTreeToCurrentFolder { get => S.Sidebar.ExpandTreeToCurrentFolder; set => Set("sidebarTree", value, s => s.Sidebar.ExpandTreeToCurrentFolder, (s, v) => s.Sidebar.ExpandTreeToCurrentFolder = v); }
 
     // ── File operations ─────────────────────────────────────

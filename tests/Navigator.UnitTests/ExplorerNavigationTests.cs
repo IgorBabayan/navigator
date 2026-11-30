@@ -159,7 +159,7 @@ public sealed class ExplorerNavigationCommandTests
         ukrainian.SetLanguage("uk");
         foreach (var key in new[]
         {
-            "Command.CopyHere", "Command.MoveHere", "Command.CreateShortcutsHere", "Command.PasteShortcut", "Sidebar.Folders",
+            "Command.CopyHere", "Command.MoveHere", "Command.CreateShortcutsHere", "Command.PasteShortcut",
             "Sidebar.MoreFolders", "Settings.ExpandTreeToCurrentFolder", "Settings.OpenFoldersOnDragHover",
         })
         {
@@ -175,6 +175,17 @@ public sealed class ExplorerNavigationCommandTests
     {
         Assert.IsTrue(SettingsSearch.Find("dragging", Text, 10).Any(r => r.TitleKey == "Settings.OpenFoldersOnDragHover" && r.PageId == "files"));
         Assert.IsTrue(SettingsSearch.Find("open folder", Text, 20).Any(r => r.TitleKey == "Settings.ExpandTreeToCurrentFolder" && r.PageId == "sidebar"));
-        Assert.IsTrue(SettingsSearch.Find("folders", Text, 20).Any(r => r.TitleKey == "Sidebar.Folders"));
+    }
+
+    [TestMethod]
+    public void DrivesSection_ListsTreeRows_OtherSectionsTheirEntries()
+    {
+        var tree = new Core.Navigation.FolderTree((_, _) => Task.FromResult<IReadOnlyList<string>>([]));
+        tree.SetRoots([new Core.Navigation.FolderTreeRoot("Local Disk (C:)", Path.GetPathRoot(Path.GetTempPath())!, "Drive")]);
+        var drives = new Presentation.Shell.SidebarSectionViewModel("drives", "Drives", "Drive") { TreeRows = tree.Rows };
+        var pinned = new Presentation.Shell.SidebarSectionViewModel("pinned", "Pinned", "Pin");
+
+        Assert.AreSame(tree.Rows, drives.Rows);
+        Assert.AreSame(pinned.Items, pinned.Rows);
     }
 }

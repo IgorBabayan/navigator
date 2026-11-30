@@ -19,6 +19,8 @@ public sealed class FolderTreeNode : INotifyPropertyChanged
     private bool _isLoading;
     private bool _isSelected;
     private bool _mayHaveChildren = true;
+    private string? _toolTip;
+    private object? _tag;
 
     internal FolderTreeNode(string name, string path, int depth, FolderTreeNode? parent, string iconKey = "Folder", string? systemIconKey = null)
     {
@@ -44,6 +46,12 @@ public sealed class FolderTreeNode : INotifyPropertyChanged
     public string IconKey { get; }
 
     public string? SystemIconKey { get; }
+
+    /// <summary>Hover text: the root's own text (a drive's free space) or else the path.</summary>
+    public string ToolTip => _toolTip ?? Path;
+
+    /// <summary>Host data attached to a root (the sidebar keeps the drive's entry with its actions here); null below roots.</summary>
+    public object? Tag => _tag;
 
     /// <summary>The row that reveals the children beyond <see cref="FolderTree.MaxChildrenShown"/>.</summary>
     public bool IsMore { get; private init; }
@@ -96,6 +104,22 @@ public sealed class FolderTreeNode : INotifyPropertyChanged
     internal static FolderTreeNode CreateMore(FolderTreeNode parent, string label)
         => new(label, parent.Path, parent.Depth + 1, parent, "DotsHorizontal") { IsMore = true };
 
+    /// <summary>Refreshes a kept root's host data (free space, available actions) without rebuilding its subtree.</summary>
+    internal void Update(string? toolTip, object? tag)
+    {
+        if (!string.Equals(_toolTip, toolTip, StringComparison.Ordinal))
+        {
+            _toolTip = toolTip;
+            OnPropertyChanged(nameof(ToolTip));
+        }
+
+        if (!ReferenceEquals(_tag, tag))
+        {
+            _tag = tag;
+            OnPropertyChanged(nameof(Tag));
+        }
+    }
+
     internal void Rename(string name)
     {
         if (string.Equals(Name, name, StringComparison.Ordinal))
@@ -118,8 +142,8 @@ public sealed class FolderTreeNode : INotifyPropertyChanged
     private void OnPropertyChanged(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-/// <summary>A top-level entry of the tree.</summary>
-public sealed record FolderTreeRoot(string Name, string Path, string IconKey, string? SystemIconKey = null);
+/// <summary>A top-level entry of the tree. <paramref name="Tag"/> is host data kept on the root row (see <see cref="FolderTreeNode.Tag"/>).</summary>
+public sealed record FolderTreeRoot(string Name, string Path, string IconKey, string? SystemIconKey = null, string? ToolTip = null, object? Tag = null);
 
 /// <summary>Visible rows with range notifications: expanding a folder adds its rows in one event, collapsing removes them in one.</summary>
 public sealed class FolderTreeRows : ObservableCollection<FolderTreeNode>
@@ -205,10 +229,10 @@ public sealed class FolderTree
         _roots.Clear();
         foreach (var root in roots)
         {
-            if (previous.TryGetValue(root.Path, out var kept) && kept.IconKey == root.IconKey && kept.Name == root.Name)
-                _roots.Add(kept);
-            else
-                _roots.Add(new FolderTreeNode(root.Name, root.Path, 0, null, root.IconKey, root.SystemIconKey));
+            if (!previous.TryGetValue(root.Path, out var node) || node.IconKey != root.IconKey || node.Name != root.Name || node.SystemIconKey != root.SystemIconKey)
+                node = new FolderTreeNode(root.Name, root.Path, 0, null, root.IconKey, root.SystemIconKey);
+            node.Update(root.ToolTip, root.Tag);
+            _roots.Add(node);
         }
 
         var rows = new List<FolderTreeNode>(Rows.Count + roots.Count);

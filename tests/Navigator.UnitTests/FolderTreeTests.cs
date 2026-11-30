@@ -252,6 +252,28 @@ public sealed class FolderTreeTests
     }
 
     [TestMethod]
+    public async Task Roots_CarryTheirHostData_RefreshedWithoutLosingTheirSubtree()
+    {
+        var disk = new FakeDisk().Add("a");
+        var tree = new FolderTree(disk.LoadAsync);
+        var first = new object();
+        tree.SetRoots([new FolderTreeRoot("C:", Root, "Drive", ToolTip: "10 GB free", Tag: first)]);
+        await tree.ExpandAsync(tree.Roots[0]);
+        var root = tree.Roots[0];
+        Assert.AreEqual("10 GB free", root.ToolTip);
+        Assert.AreSame(first, root.Tag);
+        Assert.AreEqual(P("a"), tree.Rows[1].ToolTip, "rows below a root show their path");
+
+        var second = new object();
+        tree.SetRoots([new FolderTreeRoot("C:", Root, "Drive", ToolTip: "9 GB free", Tag: second)]);
+
+        Assert.AreSame(root, tree.Roots[0]);
+        Assert.AreEqual("9 GB free", root.ToolTip);
+        Assert.AreSame(second, root.Tag);
+        CollectionAssert.AreEqual(new[] { Root, P("a") }, Visible(tree));
+    }
+
+    [TestMethod]
     public void ListSubfolders_ReturnsOnlyFolders_NaturallySorted_WithoutHiddenOnes()
     {
         using var temp = new TempDirectory();

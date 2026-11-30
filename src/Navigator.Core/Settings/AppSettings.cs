@@ -236,10 +236,7 @@ public sealed class SidebarSettings
 
     public bool ShowTrash { get; set; } = true;
 
-    /// <summary>The "Folders" tree (home folder and drives, expandable like Explorer's navigation pane).</summary>
-    public bool ShowFolderTree { get; set; } = true;
-
-    /// <summary>The folder tree follows the active pane, expanding down to its folder ("Expand to open folder").</summary>
+    /// <summary>The Drives tree follows the active pane, expanding down to its folder ("Expand to open folder").</summary>
     public bool ExpandTreeToCurrentFolder { get; set; }
 
     /// <summary>User pinned folders in display order. Null on first run means "use the platform defaults".</summary>

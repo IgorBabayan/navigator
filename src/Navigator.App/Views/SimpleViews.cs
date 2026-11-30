@@ -64,6 +64,19 @@ public sealed partial class SidebarView : UserControl
             return;
         if (item.IsTrash)
             Model?.RefreshTrashState();
+        AppendCommands(menu, item);
+    }
+
+    /// <summary>A drive row of the Drives tree gets the same actions as a drive entry (Eject, Disconnect, plugin actions).</summary>
+    private void OnTreeNodeMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (sender is ContextMenu { DataContext: FolderTreeNode { Tag: SidebarItemViewModel drive } } menu)
+            AppendCommands(menu, drive);
+    }
+
+    /// <summary>Replaces the entry actions appended to a menu the previous time it opened.</summary>
+    private static void AppendCommands(ContextMenu menu, SidebarItemViewModel item)
+    {
         for (var i = menu.Items.Count - 1; i >= 0; i--)
         {
             if (menu.Items[i] is Control { Tag: var tag } && ReferenceEquals(tag, PluginItemTag))

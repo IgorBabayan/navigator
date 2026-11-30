@@ -90,6 +90,12 @@ public sealed class SidebarSectionViewModel(string id, string title, string icon
 
     public ObservableCollection<SidebarItemViewModel> Items { get; } = [];
 
+    /// <summary>Rows of a section shown as a folder tree (Drives: every drive expands like Explorer's "This PC"); null for flat sections.</summary>
+    public FolderTreeRows? TreeRows { get; init; }
+
+    /// <summary>What the section lists: its tree rows, or its entries.</summary>
+    public System.Collections.IEnumerable Rows => TreeRows ?? (System.Collections.IEnumerable)Items;
+
     public bool IsExpanded
     {
         get => _isExpanded;
@@ -108,14 +114,13 @@ public sealed class SidebarSectionViewModel(string id, string title, string icon
 }
 
 /// <summary>
-/// Navigation sidebar: Home, pinned folders, drives, plugin sections (Network, Cloud, SSH, FTP…), tags, the folder
-/// tree, trash. Shared look, per-window instance. Plugin entries are fetched off the UI thread and each section refreshes
-/// on its own.
+/// Navigation sidebar: Home, pinned folders, drives (a folder tree: each drive expands), plugin sections (Network, Cloud,
+/// SSH, FTP…), tags, trash. Shared look, per-window instance. Plugin entries are fetched off the UI thread and each
+/// section refreshes on its own.
 /// </summary>
 public sealed class SidebarViewModel : ObservableObject, IDisposable
 {
-    /// <summary>Section id of the folder tree (its collapsed state is stored with the other sections').</summary>
-    public const string FolderTreeSectionId = "folders";
+    private const string DrivesSectionId = "drives";
 
     private readonly PaneServices _services;
     private readonly PinnedFolders _pins;
@@ -128,7 +133,6 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
     private SidebarItemViewModel? _trashItem;
     private readonly DriveActions _drives;
     private FolderTree? _folderTree;
-    private SidebarSectionViewModel? _folderTreeSection;
     private EnumerationFilter? _treeFilter;
     private CancellationTokenSource? _treeWork;
     private Location _location = Location.Home;
@@ -215,13 +219,8 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
     /// <summary>Empties the Recycle Bin / Trash after confirmation; disabled while the trash is known to be empty.</summary>
     public IAsyncRelayCommand EmptyTrashCommand { get; }
 
-    /// <summary>The "Folders" tree (null while hidden in Settings → Sidebar).</summary>
+    /// <summary>The drives' folder tree (null while Drives is hidden in Settings → Sidebar).</summary>
     public FolderTree? FolderTree => _folderTree;
-
-    /// <summary>Header (title, collapsed state) of the folder tree; null while the tree is hidden.</summary>
-    public SidebarSectionViewModel? FolderTreeSection => _folderTreeSection;
-
-    public bool ShowFolderTree => _folderTree is not null;
 
     /// <summary>Expander arrow of a tree row: lists the folder and shows its subfolders, or hides them; "more" rows show the rest.</summary>
     public IAsyncRelayCommand<FolderTreeNode> ToggleTreeNodeCommand { get; }
@@ -293,7 +292,7 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         if (_folderTree is not { } tree)
             return;
         var token = TreeToken();
-        var expand = _services.Settings.Current.Sidebar.ExpandTreeToCurrentFolder && _folderTreeSection?.IsExpanded == true;
+        var expand = _services.Settings.Current.Sidebar.ExpandTreeToCurrentFolder && Sections.FirstOrDefault(s => s.Id == DrivesSectionId)?.IsExpanded == true;
         var path = _location.Kind == LocationKind.Folder ? _location.Path : null;
         try
         {
@@ -379,16 +378,28 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
 
         if (settings.ShowDrives)
         {
+            // The tree outlives rebuilds (its expanded folders stay expanded); only the section header is recreated.
+            _folderTree ??= new FolderTree(ListSubfoldersAsync, count => _services.Localizer.Format("Sidebar.MoreFolders", count));
+
             // Header button: "Map network drive" (Windows dialog) or "Connect to server" (smb://, afp://…).
             IReadOnlyList<SidebarCommandViewModel> header = _drives.CanConnectNetworkDrive
                 ? [new SidebarCommandViewModel(_drives.ConnectTitle, "MapNetworkDrive", false, new AsyncRelayCommand(_drives.ConnectNetworkDriveAsync))]
                 : [];
-            Sections.Add(new SidebarSectionViewModel("drives", localizer["Sidebar.Drives"], "Drive", SystemIconKey.Stock(SystemIconKind.Computer))
+            Sections.Add(new SidebarSectionViewModel(DrivesSectionId, localizer["Sidebar.Drives"], "Drive", SystemIconKey.Stock(SystemIconKind.Computer))
             {
-                IsExpanded = !collapsed.Contains("drives"),
+                IsExpanded = !collapsed.Contains(DrivesSectionId),
                 Commands = header,
+                TreeRows = _folderTree.Rows,
             });
+            _ = LoadVolumesAsync();
         }
+        else
+        {
+            _treeWork?.Cancel();
+            _folderTree = null;
+        }
+
+        OnPropertyChanged(nameof(FolderTree));
 
         RebuildPluginSections(collapsed);
 
@@ -401,28 +412,6 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
             Sections.Add(tags);
         }
 
-        // The tree outlives rebuilds (its expanded folders stay expanded); only its header is recreated.
-        if (settings.ShowFolderTree)
-        {
-            _folderTree ??= new FolderTree(ListSubfoldersAsync, count => _services.Localizer.Format("Sidebar.MoreFolders", count));
-            _folderTreeSection = new SidebarSectionViewModel(FolderTreeSectionId, localizer["Sidebar.Folders"], "FileTree")
-            {
-                IsExpanded = !collapsed.Contains(FolderTreeSectionId),
-            };
-        }
-        else
-        {
-            _treeWork?.Cancel();
-            _folderTree = null;
-            _folderTreeSection = null;
-        }
-
-        OnPropertyChanged(nameof(FolderTree));
-        OnPropertyChanged(nameof(FolderTreeSection));
-        OnPropertyChanged(nameof(ShowFolderTree));
-        if (settings.ShowDrives || settings.ShowFolderTree)
-            _ = LoadVolumesAsync();
-
         BottomItems.Clear();
         if (_trashItem is not null && !settings.ShowQuickAccess)
             BottomItems.Add(_trashItem);
@@ -430,53 +419,30 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Local drives, for the Drives section and the roots of the folder tree (listed once for both). Network volumes
-    /// belong to the Network plugin's section.
+    /// Local drives: the roots of the Drives tree. Each root keeps its sidebar entry (free space in the tooltip, Eject /
+    /// Disconnect in the context menu). Network volumes belong to the Network plugin's section.
     /// </summary>
     private async Task LoadVolumesAsync()
     {
         var volumes = await Task.Run(_services.Volumes.GetVolumes).ConfigureAwait(true);
-        if (_disposed)
+        if (_disposed || _folderTree is not { } tree)
             return;
 
-        if (Sections.FirstOrDefault(s => s.Id == "drives") is { } drives)
-        {
-            drives.Items.Clear();
-            foreach (var volume in volumes)
-            {
-                if (volume.Kind == VolumeKind.Network)
-                    continue;
-                var model = HomeViewModel.CreateVolumeItem(volume, _services.Localizer);
-                drives.Items.Add(new SidebarItemViewModel(model.Name, model.IconKey, Location.Folder(volume.RootPath), model.Detail, systemIconKey: model.SystemIconKey)
-                {
-                    Commands = _drives.CommandsFor(volume),
-                });
-            }
-        }
-
-        if (_folderTree is { } tree)
-        {
-            tree.SetRoots(TreeRoots(volumes));
-            await RevealInTreeAsync().ConfigureAwait(true);
-        }
-    }
-
-    /// <summary>The home folder first, then every ready local drive (a drive without a disc has nothing to expand).</summary>
-    private List<FolderTreeRoot> TreeRoots(IReadOnlyList<VolumeInfo> volumes)
-    {
-        var localizer = _services.Localizer;
-        var roots = new List<FolderTreeRoot>(volumes.Count + 1);
-        if (_services.KnownFolders.GetPath(KnownFolder.Home) is { Length: > 0 } home)
-            roots.Add(new FolderTreeRoot(localizer["KnownFolder.Home"], home, "Home", PinnedFolders.SystemIconKeyFor(home, KnownFolder.Home)));
+        var roots = new List<FolderTreeRoot>(volumes.Count);
         foreach (var volume in volumes)
         {
-            if (volume.Kind == VolumeKind.Network || !volume.IsReady)
+            if (volume.Kind == VolumeKind.Network)
                 continue;
-            var model = HomeViewModel.CreateVolumeItem(volume, localizer);
-            roots.Add(new FolderTreeRoot(model.Name, volume.RootPath, model.IconKey, model.SystemIconKey));
+            var model = HomeViewModel.CreateVolumeItem(volume, _services.Localizer);
+            var entry = new SidebarItemViewModel(model.Name, model.IconKey, Location.Folder(volume.RootPath), model.Detail, systemIconKey: model.SystemIconKey)
+            {
+                Commands = _drives.CommandsFor(volume),
+            };
+            roots.Add(new FolderTreeRoot(model.Name, volume.RootPath, model.IconKey, model.SystemIconKey, entry.ToolTip, entry));
         }
 
-        return roots;
+        tree.SetRoots(roots);
+        await RevealInTreeAsync().ConfigureAwait(true);
     }
 
     // ── Plugin sections ───────────────────────────────────────
@@ -662,7 +628,7 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
             if (!section.IsExpanded)
                 s.Sidebar.CollapsedSections.Add(section.Id);
         });
-        if (section.IsExpanded && ReferenceEquals(section, _folderTreeSection))
+        if (section.IsExpanded && section.Id == DrivesSectionId)
             _ = RevealInTreeAsync();
     }
 

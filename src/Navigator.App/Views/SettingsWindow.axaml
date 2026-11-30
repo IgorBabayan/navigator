@@ -246,12 +246,11 @@
             <Border Classes="setting"><StackPanel Spacing="4">
               <CheckBox Content="{c:Tr Sidebar.Pinned}" IsChecked="{Binding SidebarShowQuickAccess}" />
               <CheckBox Content="{c:Tr Sidebar.Drives}" IsChecked="{Binding SidebarShowDrives}" />
+              <CheckBox Content="{c:Tr Settings.ExpandTreeToCurrentFolder}" IsChecked="{Binding SidebarExpandTreeToCurrentFolder}" IsEnabled="{Binding SidebarShowDrives}" Margin="24,0,0,0" />
               <CheckBox Content="{c:Tr Sidebar.Network}" IsChecked="{Binding SidebarShowNetwork}" />
               <CheckBox Content="{c:Tr Sidebar.Cloud}" IsChecked="{Binding SidebarShowCloud}" />
               <CheckBox Content="{c:Tr Sidebar.Tags}" IsChecked="{Binding SidebarShowTags}" />
-              <CheckBox Content="{c:Tr Location.Trash}" IsChecked="{Binding SidebarShowTrash}" />
-              <CheckBox Content="{c:Tr Sidebar.Folders}" IsChecked="{Binding SidebarShowFolderTree}" />
-              <CheckBox Content="{c:Tr Settings.ExpandTreeToCurrentFolder}" IsChecked="{Binding SidebarExpandTreeToCurrentFolder}" IsEnabled="{Binding SidebarShowFolderTree}" Margin="24,0,0,0" /></StackPanel></Border>
+              <CheckBox Content="{c:Tr Location.Trash}" IsChecked="{Binding SidebarShowTrash}" /></StackPanel></Border>
           </StackPanel>
 
           <!-- File operations -->

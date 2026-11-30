@@ -86,7 +86,6 @@ public static class SettingsSearch
         new("sidebar", "Sidebar.Pinned"),
         new("sidebar", "Sidebar.Network"),
         new("sidebar", "Sidebar.Cloud"),
-        new("sidebar", "Sidebar.Folders"),
         new("sidebar", "Settings.ExpandTreeToCurrentFolder"),
         new("operations", "Settings.Concurrency", "Settings.ConcurrencyDescription"),
         new("operations", "Settings.VerifyMoves", "Settings.VerifyMovesDescription"),

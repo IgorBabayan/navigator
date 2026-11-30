@@ -185,7 +185,7 @@ public sealed class NavigationSettingsTests
     public void Defaults_MatchExplorer()
     {
         var settings = new AppSettings();
-        Assert.IsTrue(settings.Sidebar.ShowFolderTree);
+        Assert.IsTrue(settings.Sidebar.ShowDrives, "the drives are the folder tree");
         Assert.IsFalse(settings.Sidebar.ExpandTreeToCurrentFolder, "Explorer leaves \"Expand to open folder\" off");
         Assert.IsTrue(settings.FilesAndFolders.OpenFoldersOnDragHover);
     }
@@ -196,15 +196,28 @@ public sealed class NavigationSettingsTests
         using var temp = new Navigator.Tests.TempDirectory();
         var store = new SettingsStore(temp.Combine("settings.json"));
         var settings = new AppSettings();
-        settings.Sidebar.ShowFolderTree = false;
         settings.Sidebar.ExpandTreeToCurrentFolder = true;
         settings.FilesAndFolders.OpenFoldersOnDragHover = false;
         store.Save(settings);
 
         var loaded = store.Load().Settings;
-        Assert.IsFalse(loaded.Sidebar.ShowFolderTree);
         Assert.IsTrue(loaded.Sidebar.ExpandTreeToCurrentFolder);
         Assert.IsFalse(loaded.FilesAndFolders.OpenFoldersOnDragHover);
         StringAssert.Contains(File.ReadAllText(temp.Combine("settings.json")), "\"expandTreeToCurrentFolder\": true");
+    }
+
+    [TestMethod]
+    public void FilesWithTheRetiredFolderTreeSwitch_StillLoad()
+    {
+        using var temp = new Navigator.Tests.TempDirectory();
+        var path = temp.Combine("settings.json");
+        var store = new SettingsStore(path);
+        store.Save(new AppSettings());
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\"showDrives\": true", "\"showDrives\": false, \"showFolderTree\": true", StringComparison.Ordinal));
+
+        var loaded = store.Load();
+
+        Assert.AreEqual(SettingsLoadStatus.Loaded, loaded.Status);
+        Assert.IsFalse(loaded.Settings.Sidebar.ShowDrives);
     }
 }
