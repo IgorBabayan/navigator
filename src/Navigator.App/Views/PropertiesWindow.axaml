@@ -332,7 +332,8 @@
           <StackPanel Margin="8,12" Spacing="12">
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
             <!-- Editable document properties and "Remove properties and personal information". -->
-            <Panel DataContext="{Binding Editor}" IsVisible="{Binding HasEditor}">
+            <!-- IsVisible is read from the tab: on this Panel itself, bindings already see the editor (its DataContext). -->
+            <Panel DataContext="{Binding Editor}" IsVisible="{Binding $parent[ScrollViewer].((d:DetailsTabViewModel)DataContext).HasEditor}">
               <StackPanel x:DataType="d:DocumentPropertiesViewModel" Spacing="8">
                 <StackPanel Spacing="8" IsVisible="{Binding CanEdit}">
                   <TextBlock Classes="section" Text="{c:Tr DocumentProperties.Description}" />
