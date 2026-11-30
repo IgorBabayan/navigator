@@ -42,6 +42,25 @@ public sealed class WorkflowTests
     }
 
     [TestMethod]
+    public void LinuxPackaging_NormalizesPermissionsBeforeAppImageTool()
+    {
+        var script = File.ReadAllText(Path.Combine(Workflow.RepositoryRoot(), "installer", "linux", "package.sh"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        StringAssert.Contains(script, "chmod -R u+rw,go-w,a+rX,u-s,g-s \"$1\"",
+            "Every file must be world-readable, programs world-executable and no setuid/setgid, or appimagetool warns per file.");
+
+        var appDirFix = script.IndexOf("normalize_permissions \"$APPDIR\"", StringComparison.Ordinal);
+        var appImageTool = script.IndexOf("\"$TOOL\" --appimage-extract-and-run", StringComparison.Ordinal);
+        Assert.IsTrue(appDirFix > 0, "The AppDir must be normalized.");
+        Assert.IsTrue(appDirFix < appImageTool, "Permissions must be fixed before appimagetool audits the AppDir.");
+
+        var portableFix = script.IndexOf("normalize_permissions \"$PORTABLE\"", StringComparison.Ordinal);
+        var portableTar = script.IndexOf("tar -C \"$WORK\"", StringComparison.Ordinal);
+        Assert.IsTrue(portableFix > 0 && portableFix < portableTar, "The portable archive must ship the same permissions.");
+    }
+
+    [TestMethod]
     public void Parser_ReadsInlineListAndScalarNeeds()
     {
         var workflow = Workflow.Parse("""
@@ -152,7 +171,7 @@ public sealed class WorkflowTests
             return false;
         }
 
-        private static string RepositoryRoot()
+        public static string RepositoryRoot()
         {
             for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
             {

@@ -14,6 +14,13 @@ OUT="$(cd "$OUT" && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# NuGet-extracted runtime files can arrive as rwxr--r-- / rw-------. appimagetool audits the AppDir and emits one
+# "::warning::Problem i/N" annotation per file not readable by everyone, program not executable by everyone, or
+# setuid/setgid entry. One recursive chmod (a single process, no per-file forks) fixes all of them.
+normalize_permissions() {
+  chmod -R u+rw,go-w,a+rX,u-s,g-s "$1"
+}
+
 test -x "$PUBLISH/Navigator" || { echo "::error::$PUBLISH/Navigator missing or not executable"; exit 1; }
 
 # ── Portable archive ─────────────────────────────────────────────
@@ -21,6 +28,7 @@ PORTABLE="$WORK/Navigator"
 cp -a "$PUBLISH/." "$PORTABLE/"
 touch "$PORTABLE/.navigator-portable"
 chmod +x "$PORTABLE/Navigator"
+normalize_permissions "$PORTABLE"
 tar -C "$WORK" -czf "$OUT/Navigator-$VERSION-$RID.tar.gz" Navigator
 
 # ── AppImage ─────────────────────────────────────────────────────
@@ -40,6 +48,7 @@ HERE="$(dirname "$(readlink -f "$0")")"
 exec "$HERE/usr/bin/Navigator" "$@"
 EOF
 chmod +x "$APPDIR/AppRun"
+normalize_permissions "$APPDIR"
 
 TOOL="$WORK/appimagetool"
 curl -fsSL -o "$TOOL" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage"
