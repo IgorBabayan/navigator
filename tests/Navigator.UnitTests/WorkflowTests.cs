@@ -61,6 +61,25 @@ public sealed class WorkflowTests
     }
 
     [TestMethod]
+    public void LinuxPackaging_AppImageToolIsPinnedAndAlwaysVerified()
+    {
+        var script = File.ReadAllText(Path.Combine(Workflow.RepositoryRoot(), "installer", "linux", "package.sh"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        Assert.IsFalse(script.Contains("/download/continuous/", StringComparison.Ordinal), "The rebuilt-in-place continuous tag cannot be pinned.");
+        StringAssert.Contains(script, "/download/$APPIMAGETOOL_VERSION/appimagetool-$ARCH.AppImage");
+        StringAssert.Matches(script, new System.Text.RegularExpressions.Regex(@"x86_64\)\s+APPIMAGETOOL_SHA256=""[0-9a-f]{64}"""));
+        StringAssert.Matches(script, new System.Text.RegularExpressions.Regex(@"aarch64\)\s+APPIMAGETOOL_SHA256=""[0-9a-f]{64}"""));
+        Assert.IsFalse(script.Contains("::warning::APPIMAGETOOL_SHA256", StringComparison.Ordinal), "Verification must not be optional.");
+
+        var verify = script.IndexOf("sha256sum -c", StringComparison.Ordinal);
+        var run = script.IndexOf("\"$TOOL\" --appimage-extract-and-run", StringComparison.Ordinal);
+        Assert.IsTrue(verify > 0 && verify < run, "appimagetool must be verified before it runs.");
+        Assert.IsFalse(Workflow.Load("release.yml").JobText("build").Contains("APPIMAGETOOL_SHA256", StringComparison.Ordinal),
+            "The hash lives in the script, not in repository variables.");
+    }
+
+    [TestMethod]
     public void Parser_ReadsInlineListAndScalarNeeds()
     {
         var workflow = Workflow.Parse("""

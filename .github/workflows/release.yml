@@ -223,8 +223,6 @@ jobs:
 
       - name: Package (Linux)
         if: startsWith(matrix.rid, 'linux-')
-        env:
-          APPIMAGETOOL_SHA256: ${{ matrix.arch == 'x86_64' && vars.APPIMAGETOOL_SHA256_X86_64 || vars.APPIMAGETOOL_SHA256_AARCH64 }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2 file > /dev/null
           bash ./installer/linux/package.sh "$VERSION" "$RID" "${{ matrix.arch }}" "publish/$RID" dist
