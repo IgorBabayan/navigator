@@ -619,21 +619,15 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
         await PublishAsync(token).ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// Runs the search of the location's query: words and Explorer-style filters (<see cref="SearchSyntax"/>). With
+    /// "search file contents" on, items match by name or by contents, as in Explorer.
+    /// </summary>
     private async Task RunSearchAsync(CancellationToken token)
     {
         _displayContext = CreateDisplayContext();
         var settings = _services.Settings.Current;
-        var text = _location.Query ?? string.Empty;
-        var content = settings.Search.SearchFileContents && text.Length >= 3 && !text.Contains('*', StringComparison.Ordinal) ? text : null;
-        var query = new SearchQuery
-        {
-            Root = _location.Path!,
-            Text = content is null ? text : string.Empty,
-            ContentText = content,
-            Recursive = settings.Search.IncludeSubfolders,
-            IncludeHidden = settings.FilesAndFolders.ShowHiddenItems,
-            MaxResults = settings.Search.MaxResults,
-        };
+        var query = BuildSearchQuery(_location.Path!, _location.Query, settings, DateTime.Now);
 
         var lastPublish = 0L;
         await foreach (var batch in SearchAsync(query, token).ConfigureAwait(true))
@@ -648,6 +642,21 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
         }
 
         await PublishAsync(token).ConfigureAwait(true);
+    }
+
+    /// <summary>The engine query for a search text in <paramref name="root"/> under the current settings.</summary>
+    internal static SearchQuery BuildSearchQuery(string root, string? text, AppSettings settings, DateTime nowLocal)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var parsed = SearchSyntax.Parse(text, nowLocal, ItemCategories.ExtensionsForSearchKind);
+        var query = new SearchQuery
+        {
+            Root = root,
+            Recursive = settings.Search.IncludeSubfolders,
+            IncludeHidden = settings.FilesAndFolders.ShowHiddenItems,
+            MaxResults = settings.Search.MaxResults,
+        };
+        return SearchSyntax.Apply(parsed, query, settings.Search.SearchFileContents);
     }
 
     /// <summary>Sorts a snapshot off the UI thread, then swaps the rows in with one notification.</summary>
@@ -859,6 +868,7 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
         GoForwardCommand.NotifyCanExecuteChanged();
         GoUpCommand.NotifyCanExecuteChanged();
         SearchCommand.NotifyCanExecuteChanged();
+        _saveSearchCommand?.NotifyCanExecuteChanged();
         CopyAddressCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ParentPath));
     }

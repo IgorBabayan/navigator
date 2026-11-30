@@ -44,6 +44,12 @@ public sealed class FileEntry
 
     public DateTime LastWriteTimeUtc { get; }
 
+    /// <summary>
+    /// Last access time (the "Date accessed" column); default when unknown (server items). Not part of
+    /// <see cref="IsEquivalentTo"/>: reading a file changes it, and that must not rebuild its row.
+    /// </summary>
+    public DateTime LastAccessTimeUtc { get; init; }
+
     public FileAttributes Attributes { get; }
 
     /// <summary>
@@ -93,7 +99,10 @@ public sealed class FileEntry
             isDirectory ? -1 : ((FileInfo)info).Length,
             info.CreationTimeUtc,
             info.LastWriteTimeUtc,
-            info.Attributes);
+            info.Attributes)
+        {
+            LastAccessTimeUtc = info.LastAccessTimeUtc,
+        };
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -105,7 +114,11 @@ public sealed class FileEntry
             entry.Length,
             entry.CreationTimeUtc.UtcDateTime,
             entry.LastWriteTimeUtc.UtcDateTime,
-            entry.Attributes);
+            entry.Attributes)
+        {
+            // Comes with the same directory record (Windows) or stat call (Unix) as the other times: no extra I/O.
+            LastAccessTimeUtc = entry.LastAccessTimeUtc.UtcDateTime,
+        };
 
     private string ComputeExtension()
     {

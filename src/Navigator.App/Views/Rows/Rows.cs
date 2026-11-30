@@ -24,6 +24,62 @@ internal static class RowThumbnails
     }
 }
 
+/// <summary>Reads the in-file columns (dimensions, length, authors) of a row that became visible, when any is shown.</summary>
+internal static class RowProperties
+{
+    private static PaneServices? _services;
+
+    private static PaneServices Services => _services ??= App.Services.GetRequiredService<PaneServices>();
+
+    public static void Request(Visual row, FileItemViewModel? item)
+    {
+        if (item is null || item.IsDirectory)
+            return;
+        var wanted = row.FindAncestorOfType<PaneView>()?.Columns.WantedProperties ?? Navigator.Core.IO.ItemPropertyKinds.None;
+        if (wanted != Navigator.Core.IO.ItemPropertyKinds.None)
+            item.RequestProperties(Services.Scheduler, wanted);
+    }
+}
+
+/// <summary>Content layout row: thumbnail, name, type with the in-file details, date and size.</summary>
+public sealed partial class ContentRow : UserControl
+{
+    private const Navigator.Core.IO.ItemPropertyKinds Shown =
+        Navigator.Core.IO.ItemPropertyKinds.Dimensions | Navigator.Core.IO.ItemPropertyKinds.Length | Navigator.Core.IO.ItemPropertyKinds.Authors;
+
+    private static PaneServices? _services;
+    private FileItemViewModel? _item;
+
+    public ContentRow()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            Cancel();
+            _item = DataContext as FileItemViewModel;
+            if (this.IsAttachedToVisualTree())
+                Request();
+        };
+        AttachedToVisualTree += (_, _) => Request();
+        DetachedFromVisualTree += (_, _) => Cancel();
+    }
+
+    private static PaneServices Services => _services ??= App.Services.GetRequiredService<PaneServices>();
+
+    private void Request()
+    {
+        RowThumbnails.Request(this, _item);
+        if (_item is { IsDirectory: false } item)
+            item.RequestProperties(Services.Scheduler, Shown);
+    }
+
+    private void Cancel()
+    {
+        _item?.CancelThumbnail();
+        _item?.CancelProperties();
+    }
+}
+
 public sealed partial class DetailsRow : UserControl
 {
     private FileItemViewModel? _item;
@@ -34,12 +90,23 @@ public sealed partial class DetailsRow : UserControl
         DataContextChanged += (_, _) =>
         {
             _item?.CancelThumbnail();
+            _item?.CancelProperties();
             _item = DataContext as FileItemViewModel;
             if (this.IsAttachedToVisualTree())
-                RowThumbnails.Request(this, _item);
+                Request();
         };
-        AttachedToVisualTree += (_, _) => RowThumbnails.Request(this, _item);
-        DetachedFromVisualTree += (_, _) => _item?.CancelThumbnail();
+        AttachedToVisualTree += (_, _) => Request();
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _item?.CancelThumbnail();
+            _item?.CancelProperties();
+        };
+    }
+
+    private void Request()
+    {
+        RowThumbnails.Request(this, _item);
+        RowProperties.Request(this, _item);
     }
 }
 
@@ -97,6 +164,7 @@ internal sealed class RowTemplates(PaneView owner) : IDataTemplate
         TileRowViewModel => new TileRow(),
         GroupHeaderViewModel => new GroupHeaderRow(),
         FileItemViewModel when owner.Pane?.IsListLayout == true => new ListRow(),
+        FileItemViewModel when owner.Pane?.IsContentLayout == true => new ContentRow(),
         FileItemViewModel => new DetailsRow(),
         _ => null,
     };

@@ -19,7 +19,10 @@ public sealed record SearchQuery
 {
     public required string Root { get; init; }
 
-    /// <summary>Substring, or a wildcard pattern when it contains '*' or '?'.</summary>
+    /// <summary>
+    /// Words that must all appear in the name ("annual report" finds "report_annual.pdf"); a quoted phrase is one word,
+    /// and a word with '*' or '?' is a pattern for the whole name (see <see cref="SearchSyntax.SplitTerms"/>).
+    /// </summary>
     public string Text { get; init; } = string.Empty;
 
     public bool Recursive { get; init; } = true;
@@ -39,8 +42,17 @@ public sealed record SearchQuery
 
     public bool IncludeHidden { get; init; }
 
-    /// <summary>Optional text that must appear inside the file (UTF-8/ASCII text files only).</summary>
+    /// <summary>
+    /// Optional words that must appear inside the file (UTF-8/ASCII text files only); split like <see cref="Text"/>, so
+    /// every word must occur somewhere in the file and a quoted phrase must occur as written.
+    /// </summary>
     public string? ContentText { get; init; }
+
+    /// <summary>
+    /// With <see cref="ContentText"/>: an item also matches by its name alone (Explorer's "name or contents"). Folders and
+    /// binary files are then found by name, and a file whose name matches is never read. False: the contents must match.
+    /// </summary>
+    public bool MatchNameOrContent { get; init; }
 
     public long MaxContentFileSize { get; init; } = 32L * 1024 * 1024;
 
@@ -79,6 +91,9 @@ public static class FileSearchEngine
         try
         {
             var matcher = new NameMatcher(query.Text);
+            var contentTerms = string.IsNullOrEmpty(query.ContentText) ? null : SearchSyntax.SplitTerms(query.ContentText);
+            if (contentTerms is { Count: 0 })
+                contentTerms = null;
             var pending = new Queue<(string Path, int Depth)>();
             pending.Enqueue((PathUtil.TrimTrailingSeparator(query.Root), 0));
             var buffer = new List<FileEntry>(BatchSize);
@@ -108,7 +123,7 @@ public static class FileSearchEngine
                             if (subdirectories is not null && entry.IsDirectory && (entry.Attributes & FileAttributes.ReparsePoint) == 0)
                                 subdirectories.Add(entry.ToFullPath());
 
-                            return MatchesCheap(ref entry, query, matcher) ? FileEntry.FromEnumeration(ref entry) : null;
+                            return MatchesCheap(ref entry, query, matcher, contentTerms is not null) ? FileEntry.FromEnumeration(ref entry) : null;
                         },
                         options);
                 }
@@ -126,7 +141,9 @@ public static class FileSearchEngine
                             continue;
                         if (query.Predicate is not null && !query.Predicate(entry))
                             continue;
-                        if (!string.IsNullOrEmpty(query.ContentText) && !ContainsText(entry, query.ContentText, query.MaxContentFileSize, token))
+                        // Name or contents: a matching name is enough, so the file is never opened.
+                        if (contentTerms is not null && !(query.MatchNameOrContent && matcher.Matches(entry.Name))
+                            && !ContainsAll(entry, contentTerms, query.MaxContentFileSize, token))
                             continue;
 
                         buffer.Add(entry);
@@ -170,7 +187,7 @@ public static class FileSearchEngine
         }
     }
 
-    private static bool MatchesCheap(ref FileSystemEntry entry, SearchQuery query, NameMatcher matcher)
+    private static bool MatchesCheap(ref FileSystemEntry entry, SearchQuery query, NameMatcher matcher, bool contentSearch)
     {
         var isDirectory = entry.IsDirectory;
         if ((query.Kind == SearchItemKind.Files && isDirectory) || (query.Kind == SearchItemKind.Folders && !isDirectory))
@@ -179,43 +196,82 @@ public static class FileSearchEngine
         if (!query.IncludeHidden && entry.FileName.Length > 1 && entry.FileName[0] == '.')
             return false;
 
-        if (!matcher.Matches(entry.FileName))
+        var nameMatches = matcher.Matches(entry.FileName);
+        if (!nameMatches && !(contentSearch && query.MatchNameOrContent && !isDirectory))
             return false;
 
-        if (query.Extensions.Count > 0)
-        {
-            if (isDirectory)
-                return false;
-            var name = entry.FileName;
-            var dot = name.LastIndexOf('.');
-            if (dot <= 0 || !query.Extensions.Contains(name[dot..].ToString()))
-                return false;
-        }
-
-        if (!isDirectory)
-        {
-            if (query.MinSize is { } min && entry.Length < min)
-                return false;
-            if (query.MaxSize is { } max && entry.Length > max)
-                return false;
-        }
-
-        var modified = entry.LastWriteTimeUtc.UtcDateTime;
-        if (query.ModifiedAfterUtc is { } after && modified < after)
-            return false;
-        if (query.ModifiedBeforeUtc is { } before && modified > before)
+        if (!MatchesExtension(entry.FileName, isDirectory, query.Extensions)
+            || !MatchesSizeAndDate(isDirectory, entry.Length, entry.LastWriteTimeUtc.UtcDateTime, query))
             return false;
 
-        return string.IsNullOrEmpty(query.ContentText) || !isDirectory;
+        // A content search returns files; with "name or contents" a folder or file whose name matches is a result too.
+        return !contentSearch || !isDirectory || (query.MatchNameOrContent && nameMatches);
     }
 
-    /// <summary>Streaming, case-insensitive text scan. Files that look binary (NUL in the first block) are skipped.</summary>
-    internal static bool ContainsText(FileEntry entry, string text, long maxSize, CancellationToken token)
+    /// <summary>
+    /// The query's filters (kind, hidden items, extensions, size, modified time) applied to an entry that came from
+    /// elsewhere, such as a search index: the name and contents were already matched there.
+    /// </summary>
+    public static bool MatchesFilters(FileEntry entry, SearchQuery query)
     {
-        if (entry.IsDirectory || entry.Length > maxSize || entry.Length < text.Length)
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(query);
+        var isDirectory = entry.IsDirectory;
+        if ((query.Kind == SearchItemKind.Files && isDirectory) || (query.Kind == SearchItemKind.Folders && !isDirectory))
+            return false;
+        if (!query.IncludeHidden && (entry.IsHidden || (entry.Name.Length > 1 && entry.Name[0] == '.')))
+            return false;
+        return MatchesExtension(entry.Name, isDirectory, query.Extensions)
+            && MatchesSizeAndDate(isDirectory, entry.Length, entry.LastWriteTimeUtc, query);
+    }
+
+    private static bool MatchesExtension(ReadOnlySpan<char> name, bool isDirectory, IReadOnlySet<string> extensions)
+    {
+        if (extensions.Count == 0)
+            return true;
+        if (isDirectory)
+            return false;
+        var dot = name.LastIndexOf('.');
+        return dot > 0 && extensions.Contains(name[dot..].ToString());
+    }
+
+    private static bool MatchesSizeAndDate(bool isDirectory, long length, DateTime modifiedUtc, SearchQuery query)
+    {
+        if (!isDirectory)
+        {
+            if (query.MinSize is { } min && length < min)
+                return false;
+            if (query.MaxSize is { } max && length > max)
+                return false;
+        }
+        else if (query.MinSize is not null || query.MaxSize is not null)
+        {
+            return false; // a size filter asks for files (folders have no size of their own)
+        }
+
+        if (query.ModifiedAfterUtc is { } after && modifiedUtc < after)
+            return false;
+        return query.ModifiedBeforeUtc is not { } before || modifiedUtc <= before;
+    }
+
+    /// <summary>Streaming, case-insensitive scan for one text. Files that look binary (NUL in the first block) are skipped.</summary>
+    internal static bool ContainsText(FileEntry entry, string text, long maxSize, CancellationToken token)
+        => ContainsAll(entry, [text], maxSize, token);
+
+    /// <summary>
+    /// Streaming, case-insensitive scan: true once every term was seen somewhere in the file (one pass, whatever the
+    /// number of terms). Files that look binary (NUL in the first block) or are larger than <paramref name="maxSize"/> are skipped.
+    /// </summary>
+    internal static bool ContainsAll(FileEntry entry, IReadOnlyList<string> terms, long maxSize, CancellationToken token)
+    {
+        var longest = 0;
+        foreach (var term in terms)
+            longest = Math.Max(longest, term.Length);
+        if (entry.IsDirectory || entry.Length > maxSize || entry.Length < longest || longest == 0)
             return false;
 
-        var charBuffer = ArrayPool<char>.Shared.Rent(64 * 1024 + text.Length);
+        var pending = new List<string>(terms);
+        var charBuffer = ArrayPool<char>.Shared.Rent(64 * 1024 + longest);
         try
         {
             using var stream = new FileStream(entry.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
@@ -234,11 +290,17 @@ public static class FileSearchEngine
                     return false;
                 first = false;
 
-                if (window.Contains(text, StringComparison.OrdinalIgnoreCase))
+                for (var i = pending.Count - 1; i >= 0; i--)
+                {
+                    if (window.Contains(pending[i], StringComparison.OrdinalIgnoreCase))
+                        pending.RemoveAt(i);
+                }
+
+                if (pending.Count == 0)
                     return true;
 
                 // Keep the tail so that a match spanning two reads is still found.
-                carried = Math.Min(text.Length - 1, window.Length);
+                carried = Math.Min(longest - 1, window.Length);
                 window[^carried..].CopyTo(charBuffer);
             }
         }
@@ -252,18 +314,30 @@ public static class FileSearchEngine
         }
     }
 
-    private sealed class NameMatcher(string text)
+    /// <summary>Every term must match: a pattern the whole name, a word anywhere in it (case-insensitive).</summary>
+    private sealed class NameMatcher
     {
-        private readonly string _text = text.Trim();
-        private readonly bool _isPattern = text.AsSpan().IndexOfAny('*', '?') >= 0;
+        private readonly string[] _terms;
+        private readonly bool[] _isPattern;
+
+        public NameMatcher(string text)
+        {
+            _terms = [.. SearchSyntax.SplitTerms(text)];
+            _isPattern = [.. _terms.Select(SearchSyntax.IsPattern)];
+        }
 
         public bool Matches(ReadOnlySpan<char> name)
         {
-            if (_text.Length == 0)
-                return true;
-            return _isPattern
-                ? FileSystemName.MatchesSimpleExpression(_text, name, ignoreCase: true)
-                : name.Contains(_text, StringComparison.OrdinalIgnoreCase);
+            for (var i = 0; i < _terms.Length; i++)
+            {
+                var matches = _isPattern[i]
+                    ? FileSystemName.MatchesSimpleExpression(_terms[i], name, ignoreCase: true)
+                    : name.Contains(_terms[i], StringComparison.OrdinalIgnoreCase);
+                if (!matches)
+                    return false;
+            }
+
+            return true;
         }
     }
 }

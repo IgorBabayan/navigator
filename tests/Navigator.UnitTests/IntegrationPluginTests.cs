@@ -542,7 +542,7 @@ public sealed class IntegrationPluginTests
     public void WindowsSearchSql_PatternsContentsAndOneFolder()
     {
         var sql = SearchSql.Build(new PluginSearchRequest(@"D:\Docs", string.Empty, "budget \"2025\"", Recursive: false, IncludeHidden: true, MaxResults: 10), 10);
-        Assert.AreEqual("SELECT TOP 10 " + SearchSql.Columns + " FROM SystemIndex WHERE DIRECTORY='file:D:/Docs/' AND CONTAINS(*, '\"budget 2025*\"')", sql);
+        Assert.AreEqual("SELECT TOP 10 " + SearchSql.Columns + " FROM SystemIndex WHERE DIRECTORY='file:D:/Docs/' AND CONTAINS(*, '\"budget*\" AND \"2025*\"')", sql);
         Assert.AreEqual("%.txt", SearchSql.LikePattern("*.txt"));
         Assert.AreEqual("a_[_]b%", SearchSql.LikePattern("a?_b*"));
         Assert.AreEqual("%50[%] off%", SearchSql.LikePattern("50% off"));

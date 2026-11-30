@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Navigator.Core.Search;
 using Navigator.Plugins;
 
 namespace Navigator.Plugin.WindowsSearch;
@@ -9,9 +10,12 @@ namespace Navigator.Plugin.WindowsSearch;
 /// (<see cref="IndexQuery"/> binds them by position).
 /// <list type="bullet">
 /// <item>Scope: <c>SCOPE</c> (the folder and everything below) or <c>DIRECTORY</c> (the folder only).</item>
-/// <item>Names: a plain text matches anywhere in the name (<c>LIKE '%text%'</c>); <c>*</c> and <c>?</c> make it a
-/// pattern for the whole name, as in Navigator's own search.</item>
-/// <item>Contents: <c>CONTAINS(*, '"word*"')</c>, the full-text index (also matches words starting with the text).</item>
+/// <item>Names: every word must match; a plain word matches anywhere in the name (<c>LIKE '%word%'</c>), <c>*</c> and
+/// <c>?</c> make it a pattern for the whole name, as in Navigator's own search.</item>
+/// <item>Contents: <c>CONTAINS(*, '"word*" AND "other*"')</c>, the full-text index (also matches words starting with
+/// the text). With "name or contents" the two conditions are joined by OR.</item>
+/// <item>Filters: extensions, size and modified time narrow the query itself, so the result limit is not used up by
+/// items the host would drop. Files-or-folders is left to the host's own check.</item>
 /// </list>
 /// </summary>
 internal static class SearchSql
@@ -26,14 +30,62 @@ internal static class SearchSql
             .Append(" FROM SystemIndex WHERE ")
             .Append(request.Recursive ? "SCOPE='" : "DIRECTORY='").Append(Literal(ScopeUrl(request.Root))).Append('\'');
 
-        if (request.Text.Length > 0)
-            sql.Append(" AND System.FileName LIKE '").Append(Literal(LikePattern(request.Text))).Append('\'');
+        var name = NameCondition(request.Text);
+        var content = request.ContentText is { Length: > 0 } text ? ContentCondition(text) : null;
+        if (name is not null && content is not null && request.MatchNameOrContent)
+        {
+            sql.Append(" AND ((").Append(name).Append(") OR ").Append(content).Append(')');
+        }
+        else
+        {
+            if (name is not null)
+                sql.Append(" AND ").Append(name);
+            if (content is not null)
+                sql.Append(" AND ").Append(content);
+        }
 
-        if (request.ContentText is { Length: > 0 } content)
-            sql.Append(" AND CONTAINS(*, '\"").Append(Literal(FullTextTerm(content))).Append("*\"')");
+        if (request.Extensions.Count > 0)
+        {
+            sql.Append(" AND (");
+            var first = true;
+            foreach (var extension in request.Extensions.Order(StringComparer.OrdinalIgnoreCase))
+            {
+                sql.Append(first ? string.Empty : " OR ").Append("System.FileExtension = '").Append(Literal(extension)).Append('\'');
+                first = false;
+            }
+
+            sql.Append(')');
+        }
+
+        if (request.MinSize is { } min)
+            sql.Append(" AND System.Size >= ").Append(min.ToString(CultureInfo.InvariantCulture));
+        if (request.MaxSize is { } max)
+            sql.Append(" AND System.Size <= ").Append(max.ToString(CultureInfo.InvariantCulture));
+        if (request.ModifiedAfterUtc is { } after)
+            sql.Append(" AND System.DateModified >= '").Append(Timestamp(after)).Append('\'');
+        if (request.ModifiedBeforeUtc is { } before)
+            sql.Append(" AND System.DateModified <= '").Append(Timestamp(before)).Append('\'');
 
         return sql.ToString();
     }
+
+    /// <summary>One LIKE per name word, joined by AND; null when the request has no words.</summary>
+    internal static string? NameCondition(string text)
+    {
+        var terms = SearchSyntax.SplitTerms(text);
+        return terms.Count == 0 ? null : string.Join(" AND ", terms.Select(t => "System.FileName LIKE '" + Literal(LikePattern(t)) + "'"));
+    }
+
+    /// <summary>One prefix phrase per content word: <c>CONTAINS(*, '"budget*" AND "2025*"')</c>; null when nothing is left.</summary>
+    internal static string? ContentCondition(string text)
+    {
+        var terms = SearchSyntax.SplitTerms(text).Select(FullTextTerm).Where(t => t.Length > 0).ToList();
+        return terms.Count == 0 ? null : "CONTAINS(*, '" + Literal(string.Join(" AND ", terms.Select(t => "\"" + t + "*\""))) + "')";
+    }
+
+    /// <summary>Windows Search compares DateModified in UTC, written as 'yyyy-MM-dd HH:mm:ss'.</summary>
+    internal static string Timestamp(DateTime utc)
+        => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     /// <summary>A query that only asks whether the index holds anything below <paramref name="root"/>.</summary>
     public static string Probe(string root)

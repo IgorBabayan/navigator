@@ -58,6 +58,28 @@ public static class ItemCategories
         return map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Extensions behind a search <c>kind:</c> category (<see cref="Core.Search.SearchSyntax.Categories"/>): picture,
+    /// video, music, document (text, PDF and office files), archive, program. Null for an unknown category.
+    /// </summary>
+    public static IReadOnlyCollection<string>? ExtensionsForSearchKind(string kind) => SearchKinds.GetValueOrDefault(kind);
+
+    private static readonly FrozenDictionary<string, string[]> SearchKinds = BuildSearchKinds();
+
+    private static FrozenDictionary<string, string[]> BuildSearchKinds()
+    {
+        string[] Of(params ItemCategory[] categories) => [.. ByExtension.Where(p => categories.Contains(p.Value)).Select(p => p.Key).Order(StringComparer.Ordinal)];
+        return new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["picture"] = Of(ItemCategory.Image),
+            ["video"] = Of(ItemCategory.Video),
+            ["music"] = Of(ItemCategory.Audio),
+            ["document"] = Of(ItemCategory.Document, ItemCategory.Spreadsheet, ItemCategory.Presentation, ItemCategory.Pdf, ItemCategory.Text),
+            ["archive"] = Of(ItemCategory.Archive),
+            ["program"] = Of(ItemCategory.Executable),
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
     public static bool IsPreviewableText(string extension)
         => FromExtension(extension) is ItemCategory.Text or ItemCategory.Code || extension is ".csv" or ".gitignore" or ".editorconfig";
 

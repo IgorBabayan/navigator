@@ -6,6 +6,7 @@ using Navigator.Core.IO;
 using Navigator.Core.Navigation;
 using Navigator.Core.Operations;
 using Navigator.Core.Platform;
+using Navigator.Core.Settings;
 using Navigator.Plugins;
 using Navigator.Presentation.Panes;
 using Navigator.Presentation.Services;
@@ -121,6 +122,7 @@ public sealed class SidebarSectionViewModel(string id, string title, string icon
 public sealed class SidebarViewModel : ObservableObject, IDisposable
 {
     private const string DrivesSectionId = "drives";
+    private const string SavedSearchesSectionId = "searches";
 
     private readonly PaneServices _services;
     private readonly PinnedFolders _pins;
@@ -403,6 +405,26 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
 
         RebuildPluginSections(collapsed);
 
+        // Saved searches: shown once there is one; each opens its results again (the search runs anew).
+        if (_services.Settings.Current.Search.Saved is { Count: > 0 } saved)
+        {
+            var searches = new SidebarSectionViewModel(SavedSearchesSectionId, localizer["Sidebar.SavedSearches"], "Search") { IsExpanded = !collapsed.Contains(SavedSearchesSectionId) };
+            foreach (var search in saved)
+            {
+                var captured = search;
+                searches.Items.Add(new SidebarItemViewModel(search.Name, "Search", Location.Search(search.Root, search.Query), search.Query)
+                {
+                    Commands = [new SidebarCommandViewModel(localizer["Sidebar.RemoveSavedSearch"], "Delete", true, new AsyncRelayCommand(() =>
+                    {
+                        RemoveSavedSearch(captured);
+                        return Task.CompletedTask;
+                    }))],
+                });
+            }
+
+            Sections.Add(searches);
+        }
+
         if (settings.ShowTags && _services.Settings.Current.Tags.Count > 0)
         {
             // Windows has no stock "tags" icon: Navigator's tag glyph is used.
@@ -539,7 +561,7 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
             InsertPluginSection(section);
     }
 
-    /// <summary>Plugin sections sit after Drives and before Tags, ordered by <see cref="IPluginSidebarSection.Order"/>.</summary>
+    /// <summary>Plugin sections sit after Drives and before Saved searches and Tags, ordered by <see cref="IPluginSidebarSection.Order"/>.</summary>
     private void InsertPluginSection(SidebarSectionViewModel section)
     {
         var order = section.Source!.Order;
@@ -547,7 +569,7 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         for (var i = 0; i < Sections.Count; i++)
         {
             var existing = Sections[i];
-            if (existing.Id == "tags" || (existing.Source is { } other && other.Order > order))
+            if (existing.Id is "tags" or SavedSearchesSectionId || (existing.Source is { } other && other.Order > order))
             {
                 index = i;
                 break;
@@ -617,6 +639,10 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
             _pins.Move(path, index + delta);
     }
 
+    private void RemoveSavedSearch(SavedSearch search)
+        => _services.Settings.Update("savedSearches", s => s.Search.Saved.RemoveAll(saved =>
+            PathUtil.AreEqual(saved.Root, search.Root) && string.Equals(saved.Query, search.Query, StringComparison.Ordinal)));
+
     private void ToggleSection(SidebarSectionViewModel? section)
     {
         if (section is null)
@@ -638,7 +664,7 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
 
     private void OnSettingsChanged(object? sender, string section)
     {
-        if (section is "*" or "sidebarOptions" or "tags" or "language")
+        if (section is "*" or "sidebarOptions" or "tags" or "language" or "savedSearches")
             _services.Dispatcher.Post(Rebuild);
         if (section is "*" or "sidebarVisible")
             _services.Dispatcher.Post(SyncVisibilityFromSettings);

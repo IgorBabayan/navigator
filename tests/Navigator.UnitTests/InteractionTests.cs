@@ -10,14 +10,14 @@ public sealed class LayoutZoomTests
     [TestMethod]
     public void WheelUp_GrowsTheIcons_InExplorersOrder()
     {
-        var layout = FolderLayout.Tiles;
+        var layout = FolderLayout.Content;
         var seen = new List<FolderLayout> { layout };
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 7; i++)
             seen.Add(layout = LayoutZoom.Step(layout, +1));
 
         CollectionAssert.AreEqual(new[]
         {
-            FolderLayout.Tiles, FolderLayout.Details, FolderLayout.List, FolderLayout.SmallIcons,
+            FolderLayout.Content, FolderLayout.Tiles, FolderLayout.Details, FolderLayout.List, FolderLayout.SmallIcons,
             FolderLayout.MediumIcons, FolderLayout.LargeIcons, FolderLayout.ExtraLargeIcons,
         }, seen);
     }
@@ -26,8 +26,9 @@ public sealed class LayoutZoomTests
     public void Steps_StopAtBothEnds()
     {
         Assert.AreEqual(FolderLayout.ExtraLargeIcons, LayoutZoom.Step(FolderLayout.ExtraLargeIcons, +1));
-        Assert.AreEqual(FolderLayout.Tiles, LayoutZoom.Step(FolderLayout.Tiles, -1));
-        Assert.AreEqual(FolderLayout.Tiles, LayoutZoom.Step(FolderLayout.LargeIcons, -100));
+        Assert.AreEqual(FolderLayout.Content, LayoutZoom.Step(FolderLayout.Content, -1));
+        Assert.AreEqual(FolderLayout.Content, LayoutZoom.Step(FolderLayout.Tiles, -1));
+        Assert.AreEqual(FolderLayout.Content, LayoutZoom.Step(FolderLayout.LargeIcons, -100));
         Assert.AreEqual(FolderLayout.Details, LayoutZoom.Step(FolderLayout.Details, 0));
     }
 

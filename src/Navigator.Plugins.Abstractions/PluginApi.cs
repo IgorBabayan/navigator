@@ -17,8 +17,10 @@ public static class PluginApi
     /// providers (<see cref="IItemMenuProvider"/>), search providers (<see cref="ISearchProvider"/>), settings pages
     /// (<see cref="IPluginSettingsPage"/>), <see cref="IPluginUi.Notify"/>, <see cref="IPluginUninstallHandler"/>,
     /// the "platforms" manifest field and the helpers <see cref="PluginProcess"/> and <see cref="PluginPreferences"/>.
+    /// 1.4: search filters on <see cref="PluginSearchRequest"/> (kind, extensions, size, modified time) and its
+    /// "name or contents" mode. Hosts re-check every filter on provider results, so a 1.3 provider stays correct.
     /// </summary>
-    public const int Minor = 3;
+    public const int Minor = 4;
 
     public static string Version => $"{Major}.{Minor}";
 

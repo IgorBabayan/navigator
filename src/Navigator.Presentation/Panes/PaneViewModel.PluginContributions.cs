@@ -138,11 +138,12 @@ public sealed partial class PaneViewModel
 
     /// <summary>
     /// Results for a pane search: from the first plugin provider that accepts it (an index), otherwise from
-    /// <see cref="FileSearchEngine"/>. A provider failing before its first result is replaced by the engine.
+    /// <see cref="FileSearchEngine"/>. A provider failing before its first result is replaced by the engine. Provider
+    /// results are checked against the query's filters again (a provider built for an older contract ignores them).
     /// </summary>
     private async IAsyncEnumerable<IReadOnlyList<FileEntry>> SearchAsync(SearchQuery query, [EnumeratorCancellation] CancellationToken token)
     {
-        var request = new PluginSearchRequest(query.Root, query.Text, query.ContentText, query.Recursive, query.IncludeHidden, query.MaxResults);
+        var request = PluginSearchRequest.From(query);
         var provider = await ChooseSearchProviderAsync(request, token).ConfigureAwait(true);
         if (provider is null)
         {
@@ -172,6 +173,7 @@ public sealed partial class PaneViewModel
                     break;
                 }
 
+                batch = KeepMatching(batch, query);
                 if (batch.Count == 0)
                     continue;
                 if (produced + batch.Count > query.MaxResults)
@@ -189,6 +191,30 @@ public sealed partial class PaneViewModel
             yield break;
         await foreach (var batch in FileSearchEngine.SearchAsync(query, token).ConfigureAwait(true))
             yield return batch;
+    }
+
+    /// <summary>The entries of a provider batch that pass the query's filters (the batch itself when all do).</summary>
+    internal static IReadOnlyList<FileEntry> KeepMatching(IReadOnlyList<FileEntry> batch, SearchQuery query)
+    {
+        List<FileEntry>? kept = null;
+        for (var i = 0; i < batch.Count; i++)
+        {
+            var matches = FileSearchEngine.MatchesFilters(batch[i], query);
+            if (kept is null)
+            {
+                if (matches)
+                    continue;
+                kept = new List<FileEntry>(batch.Count);
+                for (var j = 0; j < i; j++)
+                    kept.Add(batch[j]);
+            }
+            else if (matches)
+            {
+                kept.Add(batch[i]);
+            }
+        }
+
+        return kept ?? batch;
     }
 
     private async Task<ISearchProvider?> ChooseSearchProviderAsync(PluginSearchRequest request, CancellationToken token)

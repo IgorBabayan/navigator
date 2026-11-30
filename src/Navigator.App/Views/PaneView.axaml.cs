@@ -67,7 +67,12 @@ public sealed partial class PaneView : UserControl
         _springTimer.Tick += OnSpringTimerTick;
         ItemsHost.ItemTemplate = new RowTemplates(this);
         Columns.Load(_services.Settings.Current.FilesAndFolders.Columns, _services.Settings.Current.FilesAndFolders.ShowFileTagsColumn);
-        Columns.PropertyChanged += (_, _) => SaveColumns();
+        Columns.PropertyChanged += (_, e) =>
+        {
+            SaveColumns();
+            if (e.PropertyName == nameof(ColumnLayout.WantedProperties))
+                RequestVisibleProperties();
+        };
 
         foreach (var header in Headers)
         {
@@ -75,8 +80,8 @@ public sealed partial class PaneView : UserControl
             header.Resized += (sender, delta) => ResizeColumn((ColumnHeader)sender!, delta);
             header.ResizeCompleted += (_, _) => EndColumnResize();
             header.ReorderDropped += (sender, x) => DropHeader((ColumnHeader)sender!, x);
-            if (header != NameHeader)
-                header.ContextMenu = CreateHeaderMenu(header);
+            // Every header offers the column choice; the name column's own move entries stay disabled.
+            header.ContextMenu = CreateHeaderMenu(header);
         }
 
         DataContextChanged += (_, _) => Attach(DataContext as PaneViewModel);
@@ -161,7 +166,11 @@ public sealed partial class PaneView : UserControl
     private void OnSettingsChanged(object? sender, string section)
     {
         if (section is "filesAndFolders" or "*")
+        {
             Dispatcher.UIThread.Post(ApplyCheckBoxes);
+            // The tags column also follows Settings → Files and folders → "Show tags column".
+            Dispatcher.UIThread.Post(() => Columns.ShowTags = _services.Settings.Current.FilesAndFolders.ShowFileTagsColumn);
+        }
     }
 
     /// <summary>Settings → Files and folders → "Show check boxes" (styles in PaneView.axaml key off this class).</summary>
@@ -240,7 +249,55 @@ public sealed partial class PaneView : UserControl
         }
     }
 
-    private ColumnHeader[] Headers => [NameHeader, ModifiedHeader, TypeHeader, SizeHeader, CreatedHeader, TagsHeader];
+    private ColumnHeader[] Headers => [NameHeader, ModifiedHeader, TypeHeader, SizeHeader, CreatedHeader, TagsHeader,
+        AccessedHeader, AttributesHeader, DimensionsHeader, LengthHeader, AuthorsHeader];
+
+    /// <summary>Text keys of the built-in columns offered in the header menu, in <see cref="Navigator.Core.Settings.ColumnOrder.Known"/> order.</summary>
+    private static string ColumnTitleKey(string id) => id switch
+    {
+        "modified" => "Column.Modified",
+        "type" => "Column.Type",
+        "size" => "Column.Size",
+        "created" => "Column.Created",
+        "tags" => "Column.Tags",
+        "accessed" => "Column.Accessed",
+        "attributes" => "Column.Attributes",
+        "dimensions" => "Column.Dimensions",
+        "length" => "Column.Length",
+        "authors" => "Column.Authors",
+        _ => "Column.Name",
+    };
+
+    /// <summary>
+    /// "Choose details": shows or hides a built-in column. The tags column is also the Settings switch (it decides
+    /// whether tags are looked up at all), so turning it on lists the folder again to fill it.
+    /// </summary>
+    private void ToggleColumn(string id)
+    {
+        var shown = !Columns.IsShown(id);
+        Columns.SetShown(id, shown);
+        if (id != "tags")
+            return;
+        _services.Settings.Update("filesAndFolders", s => s.FilesAndFolders.ShowFileTagsColumn = shown);
+        if (shown)
+            _pane?.RefreshCommand.Execute(null);
+    }
+
+    /// <summary>An in-file column was switched on: the rows already on screen read their values now.</summary>
+    private void RequestVisibleProperties()
+    {
+        var wanted = Columns.WantedProperties;
+        if (wanted == Navigator.Core.IO.ItemPropertyKinds.None)
+            return;
+        foreach (var container in ItemsHost.GetRealizedContainers())
+        {
+            foreach (var border in container.GetSelfAndVisualDescendants().OfType<Border>())
+            {
+                if (border.DataContext is FileItemViewModel item && border.Classes.Contains("item"))
+                    item.RequestProperties(_services.Scheduler, wanted);
+            }
+        }
+    }
 
     private void UpdateSortGlyphs()
     {
@@ -272,9 +329,22 @@ public sealed partial class PaneView : UserControl
         Columns.Move(dragged.ColumnId, target);
     }
 
-    /// <summary>Header context menu: move the column one shown column to the left or right (keyboard-free alternative to dragging).</summary>
+    /// <summary>
+    /// Header context menu: the built-in columns as check items ("Choose details": show or hide each one), then move
+    /// the column one shown column to the left or right (keyboard-free alternative to dragging), then plugin columns.
+    /// </summary>
     private ContextMenu CreateHeaderMenu(ColumnHeader header)
     {
+        var toggles = new List<MenuItem>();
+        foreach (var id in Navigator.Core.Settings.ColumnOrder.Known)
+        {
+            if (id == Navigator.Core.Settings.ColumnOrder.NameColumn)
+                continue;
+            var toggle = new MenuItem { ToggleType = MenuItemToggleType.CheckBox, Tag = id };
+            toggle.Click += (_, _) => ToggleColumn(id);
+            toggles.Add(toggle);
+        }
+
         var left = new MenuItem { Icon = new Controls.IconView { Kind = "ChevronLeft", Width = 16, Height = 16 } };
         var right = new MenuItem { Icon = new Controls.IconView { Kind = "ChevronRight", Width = 16, Height = 16 } };
         var reset = new MenuItem { Icon = new Controls.IconView { Kind = "Undo", Width = 16, Height = 16 } };
@@ -285,10 +355,24 @@ public sealed partial class PaneView : UserControl
             foreach (var (id, index) in Navigator.Core.Settings.ColumnOrder.Known.Select((id, index) => (id, index)))
                 Columns.Move(id, index);
         };
-        var menu = new ContextMenu { Items = { left, right, new Separator(), reset } };
+        var menu = new ContextMenu();
+        foreach (var toggle in toggles)
+            menu.Items.Add(toggle);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(left);
+        menu.Items.Add(right);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(reset);
         var pluginToggles = new List<Control>();
         menu.Opening += (_, _) =>
         {
+            foreach (var toggle in toggles)
+            {
+                var id = (string)toggle.Tag!;
+                toggle.Header = Text[ColumnTitleKey(id)];
+                toggle.IsChecked = Columns.IsShown(id);
+            }
+
             // Texts are read when the menu opens, so a language switch shows up without rebuilding the header.
             left.Header = Text["Column.MoveLeft"];
             right.Header = Text["Column.MoveRight"];
@@ -296,7 +380,7 @@ public sealed partial class PaneView : UserControl
             var visible = Columns.Order.Where(id => HeaderFor(id) is { IsVisible: true }).ToList();
             var at = visible.IndexOf(header.ColumnId);
             left.IsEnabled = at > 1; // the name column stays first
-            right.IsEnabled = at >= 0 && at < visible.Count - 1;
+            right.IsEnabled = at >= 1 && at < visible.Count - 1;
             ReplacePluginToggles(menu, pluginToggles);
         };
         return menu;
@@ -1213,8 +1297,9 @@ public sealed partial class PaneView : UserControl
         {
             left = at.X - 7; // text box padding + border, so the text does not jump
             width = Math.Max(160, (name?.Bounds.Width ?? surface.Bounds.Width) + 14);
-            var height = Math.Max(24, surface.Bounds.Height - 4);
-            top = row.Y + ((surface.Bounds.Height - height) / 2);
+            // Content rows are two lines tall: the editor covers the name line only.
+            var height = pane.IsContentLayout ? Math.Max(24, (name?.Bounds.Height ?? 20) + 8) : Math.Max(24, surface.Bounds.Height - 4);
+            top = pane.IsContentLayout ? at.Y - 4 : row.Y + ((surface.Bounds.Height - height) / 2);
             RenameBox.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
             RenameBox.TextAlignment = Avalonia.Media.TextAlignment.Left;
             RenameBox.Height = height;

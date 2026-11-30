@@ -25,6 +25,7 @@ public sealed partial class PaneViewModel
                 OnPropertyChanged(nameof(IsDetailsLayout));
                 OnPropertyChanged(nameof(IsListLayout));
                 OnPropertyChanged(nameof(IsTileLayout));
+                OnPropertyChanged(nameof(IsContentLayout));
                 OnPropertyChanged(nameof(TileWidth));
                 OnPropertyChanged(nameof(TileIconSize));
                 UpdateTileColumns();
@@ -38,7 +39,10 @@ public sealed partial class PaneViewModel
 
     public bool IsListLayout => _layout is FolderLayout.List or FolderLayout.Columns;
 
-    public bool IsTileLayout => !IsDetailsLayout && !IsListLayout;
+    /// <summary>Explorer's "Content" view: one row per item, taller, with type, details, date and size.</summary>
+    public bool IsContentLayout => _layout == FolderLayout.Content;
+
+    public bool IsTileLayout => !IsDetailsLayout && !IsListLayout && !IsContentLayout;
 
     /// <summary>
     /// Ctrl + mouse wheel: moves <paramref name="steps"/> layouts along Explorer's zoom order (positive = larger icons).
@@ -108,7 +112,7 @@ public sealed partial class PaneViewModel
     };
 
     /// <summary>Pixel size thumbnails are decoded at for the current layout (never the full image).</summary>
-    public int ThumbnailPixelSize => (int)Math.Ceiling((IsTileLayout ? TileIconSize : 20) * 2);
+    public int ThumbnailPixelSize => (int)Math.Ceiling((IsTileLayout ? TileIconSize : IsContentLayout ? 40 : 20) * 2);
 
     public int TileColumns => _tileColumns;
 
@@ -135,7 +139,7 @@ public sealed partial class PaneViewModel
     private void SortBy(SortColumn column)
         => Sort = _sort.Column == column
             ? _sort with { Direction = _sort.Direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending }
-            : _sort with { Column = column, Direction = column is SortColumn.DateModified or SortColumn.DateCreated or SortColumn.Size ? SortDirection.Descending : SortDirection.Ascending };
+            : _sort with { Column = column, Direction = column is SortColumn.DateModified or SortColumn.DateCreated or SortColumn.DateAccessed or SortColumn.Size ? SortDirection.Descending : SortDirection.Ascending };
 
     private async Task ResortAsync()
     {
@@ -529,6 +533,7 @@ public sealed partial class PaneViewModel
         OnPropertyChanged(nameof(IsDetailsLayout));
         OnPropertyChanged(nameof(IsListLayout));
         OnPropertyChanged(nameof(IsTileLayout));
+        OnPropertyChanged(nameof(IsContentLayout));
         OnPropertyChanged(nameof(IsColumnsLayout));
         OnPropertyChanged(nameof(TileWidth));
         OnPropertyChanged(nameof(TileIconSize));

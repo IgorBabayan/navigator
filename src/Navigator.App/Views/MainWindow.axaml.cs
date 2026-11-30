@@ -816,6 +816,13 @@ public sealed partial class MainWindow : Window
             pane.GoForward();
     }
 
+    /// <summary>The search box's filter menu: Kind, Date modified, Size, Clear filters, Save search.</summary>
+    private void OnSearchFilterClick(object? sender, RoutedEventArgs e)
+    {
+        if (Shell.ActivePane is { } pane && sender is Button button)
+            PaneMenus.OpenBelow(pane.CreateSearchFilterMenu(), button);
+    }
+
     private void OnSearchKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && Shell.ActivePane is { } pane)

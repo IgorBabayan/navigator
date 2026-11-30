@@ -17,9 +17,9 @@
         </Panel>
         <TextBlock Grid.Column="2" Classes="itemName" Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
       </Grid>
-      <TextBlock c:DetailsCellsPanel.Cell="modified" Width="{Binding $parent[v:PaneView].Columns.ModifiedWidth}" Classes="secondary" Text="{Binding ModifiedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
-      <TextBlock c:DetailsCellsPanel.Cell="type" Width="{Binding $parent[v:PaneView].Columns.TypeWidth}" Classes="secondary" Text="{Binding TypeText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
-      <TextBlock c:DetailsCellsPanel.Cell="size" Width="{Binding $parent[v:PaneView].Columns.SizeWidth}" Classes="secondary" Text="{Binding SizeText}" VerticalAlignment="Center" TextAlignment="Right" Padding="8,0" />
+      <TextBlock c:DetailsCellsPanel.Cell="modified" Width="{Binding $parent[v:PaneView].Columns.ModifiedWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowModified}" Classes="secondary" Text="{Binding ModifiedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
+      <TextBlock c:DetailsCellsPanel.Cell="type" Width="{Binding $parent[v:PaneView].Columns.TypeWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowType}" Classes="secondary" Text="{Binding TypeText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
+      <TextBlock c:DetailsCellsPanel.Cell="size" Width="{Binding $parent[v:PaneView].Columns.SizeWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowSize}" Classes="secondary" Text="{Binding SizeText}" VerticalAlignment="Center" TextAlignment="Right" Padding="8,0" />
       <TextBlock c:DetailsCellsPanel.Cell="created" Width="{Binding $parent[v:PaneView].Columns.CreatedWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowCreated}" Classes="secondary" Text="{Binding CreatedText}" VerticalAlignment="Center" Padding="8,0" />
       <ItemsControl c:DetailsCellsPanel.Cell="tags" Width="{Binding $parent[v:PaneView].Columns.TagsWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowTags}" ItemsSource="{Binding Tags}" VerticalAlignment="Center" Padding="8,0">
         <ItemsControl.ItemsPanel>
@@ -33,6 +33,12 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <!-- Chosen in the header's context menu; the last three are read from inside the file for visible rows only. -->
+      <TextBlock c:DetailsCellsPanel.Cell="accessed" Width="{Binding $parent[v:PaneView].Columns.AccessedWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowAccessed}" Classes="secondary" Text="{Binding AccessedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
+      <TextBlock c:DetailsCellsPanel.Cell="attributes" Width="{Binding $parent[v:PaneView].Columns.AttributesWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowAttributes}" Classes="secondary" Text="{Binding AttributesText}" VerticalAlignment="Center" Padding="8,0" />
+      <TextBlock c:DetailsCellsPanel.Cell="dimensions" Width="{Binding $parent[v:PaneView].Columns.DimensionsWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowDimensions}" Classes="secondary" Text="{Binding DimensionsText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
+      <TextBlock c:DetailsCellsPanel.Cell="length" Width="{Binding $parent[v:PaneView].Columns.LengthWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowLength}" Classes="secondary" Text="{Binding LengthText}" VerticalAlignment="Center" TextAlignment="Right" Padding="8,0" />
+      <TextBlock c:DetailsCellsPanel.Cell="authors" Width="{Binding $parent[v:PaneView].Columns.AuthorsWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowAuthors}" Classes="secondary" Text="{Binding AuthorsText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
       <!-- Columns filled by plugins (Git status, sync state…): drawn as text by one control, after the built-in cells. -->
       <c:PluginCellsView Columns="{Binding $parent[v:PaneView].Pane.PluginColumns.Visible}" Revision="{Binding $parent[v:PaneView].Pane.PluginColumns.Revision}"
                          Decoration="{Binding Decoration}" Foreground="{DynamicResource Brush.TextSecondary}" />

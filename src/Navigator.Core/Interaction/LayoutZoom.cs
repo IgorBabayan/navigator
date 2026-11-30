@@ -4,13 +4,14 @@ namespace Navigator.Core.Interaction;
 
 /// <summary>
 /// Ctrl + mouse wheel steps through the layouts from the most compact to the largest icons, in Explorer's order:
-/// Tiles, Details, List, Small, Medium, Large, Extra large icons. The column (Miller) layout is not part of the
+/// Content, Tiles, Details, List, Small, Medium, Large, Extra large icons. The column (Miller) layout is not part of the
 /// sequence: zooming there switches to the nearest grid of the requested direction.
 /// </summary>
 public static class LayoutZoom
 {
     private static readonly FolderLayout[] Sequence =
     [
+        FolderLayout.Content,
         FolderLayout.Tiles,
         FolderLayout.Details,
         FolderLayout.List,

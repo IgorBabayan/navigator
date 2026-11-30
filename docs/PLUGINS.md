@@ -178,6 +178,10 @@ plugin is logged and that plugin's contribution is skipped, nothing else.
   (left out after 3 s). The menu's lifetime token ends when it closes; entries stay invokable for a few seconds after.
 - **Search providers** (`ISearchProvider`): the first provider whose `CanSearchAsync` accepts a pane search (waited for
   at most 1 s) serves it; otherwise, or when the provider fails before its first result, Navigator's own engine runs.
+  Since API 1.4 the request also carries the search box filters (`Kind`, `Extensions`, `MinSize`/`MaxSize`,
+  `ModifiedAfterUtc`/`ModifiedBeforeUtc`) and `MatchNameOrContent` ("name or contents" when file contents are searched).
+  `Text` holds words that must all appear in the name (`SearchSyntax.SplitTerms` splits it; quoted phrases stay whole).
+  The host checks every filter again on provider results, so a provider may leave out the ones it cannot express.
 - **Settings pages** (`IPluginSettingsPage`, one per plugin): switches, buttons and notes shown under the plugin in
   Settings → Plugins. A failing switch shows the plugin's message and turns back.
 - `IPluginUi.Notify` (corner notifications), `IPluginUninstallHandler` (undo system changes before removal; not called on

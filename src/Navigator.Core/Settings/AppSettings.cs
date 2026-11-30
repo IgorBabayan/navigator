@@ -52,6 +52,9 @@ public enum FolderLayout
     LargeIcons,
     ExtraLargeIcons,
     Columns,
+
+    /// <summary>Explorer's "Content": one item per row with a large icon, the type and in-file details, date and size.</summary>
+    Content,
 }
 
 public enum UpdateChannel
@@ -308,6 +311,11 @@ public sealed class FilesAndFoldersSettings
         new() { Id = "size", Width = 100, IsVisible = true },
         new() { Id = "created", Width = 170, IsVisible = false },
         new() { Id = "tags", Width = 120, IsVisible = true },
+        new() { Id = "accessed", Width = 170, IsVisible = false },
+        new() { Id = "attributes", Width = 90, IsVisible = false },
+        new() { Id = "dimensions", Width = 110, IsVisible = false },
+        new() { Id = "length", Width = 90, IsVisible = false },
+        new() { Id = "authors", Width = 160, IsVisible = false },
     ];
 
     /// <summary>
@@ -361,6 +369,21 @@ public sealed class SearchSettings
     public bool KeepHistory { get; set; } = true;
 
     public List<string> History { get; set; } = [];
+
+    /// <summary>Searches kept in the sidebar ("Saved searches"), in the order they were saved. At most <see cref="MaxSaved"/>.</summary>
+    public List<SavedSearch> Saved { get; set; } = [];
+
+    public const int MaxSaved = 50;
+}
+
+/// <summary>A search the user saved: its query (words and filters) run again in <see cref="Root"/> when opened.</summary>
+public sealed class SavedSearch
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string Root { get; set; } = string.Empty;
+
+    public string Query { get; set; } = string.Empty;
 }
 
 public sealed class PerformanceSettings

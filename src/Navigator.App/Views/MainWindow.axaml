@@ -195,6 +195,13 @@
             <TextBox.InnerLeftContent>
               <c:IconView Kind="Search" Width="14" Height="14" Margin="10,0,4,0" Opacity="0.7" />
             </TextBox.InnerLeftContent>
+            <!-- Filters (kind, date modified, size) written into the search text; "Save search" on results. -->
+            <TextBox.InnerRightContent>
+              <Button x:Name="SearchFilterButton" Classes="subtle icon" Width="24" Height="24" Padding="0" Margin="0,0,4,0" Focusable="False"
+                      ToolTip.Tip="{c:Tr SearchFilter.Title}" Click="OnSearchFilterClick">
+                <c:IconView Kind="FilterVariant" Width="14" Height="14" />
+              </Button>
+            </TextBox.InnerRightContent>
           </TextBox>
         </Grid>
       </Border>
@@ -272,6 +279,7 @@
                 <MenuItem c:MenuIcon.Kind="LayoutDetails" Header="{c:Tr Layout.Details}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Details, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.Details}" />
                 <MenuItem c:MenuIcon.Kind="LayoutList" Header="{c:Tr Layout.List}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=List, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.List}" />
                 <MenuItem c:MenuIcon.Kind="LayoutTiles" Header="{c:Tr Layout.Tiles}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Tiles, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.Tiles}" />
+                <MenuItem c:MenuIcon.Kind="ViewAgendaOutline" Header="{c:Tr Layout.Content}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Content, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.Content}" />
                 <MenuItem c:MenuIcon.Kind="ViewComfy" Header="{c:Tr Layout.SmallIcons}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=SmallIcons, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.SmallIcons}" />
                 <MenuItem c:MenuIcon.Kind="LayoutGrid" Header="{c:Tr Layout.MediumIcons}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=MediumIcons, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.MediumIcons}" />
                 <MenuItem c:MenuIcon.Kind="ViewGridOutline" Header="{c:Tr Layout.LargeIcons}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=LargeIcons, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.LargeIcons}" />

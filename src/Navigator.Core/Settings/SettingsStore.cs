@@ -177,6 +177,16 @@ public sealed class SettingsStore
             pluginColumns.RemoveRange(FilesAndFoldersSettings.MaxPluginColumns, pluginColumns.Count - FilesAndFoldersSettings.MaxPluginColumns);
         foreach (var column in pluginColumns)
             column.Width = ColumnWidths.Clamp(column.Width, ColumnWidths.PluginDefault);
+        settings.Search.Saved ??= [];
+        settings.Search.Saved.RemoveAll(saved => saved is null || string.IsNullOrWhiteSpace(saved.Root) || string.IsNullOrWhiteSpace(saved.Query));
+        foreach (var saved in settings.Search.Saved)
+        {
+            if (string.IsNullOrWhiteSpace(saved.Name))
+                saved.Name = saved.Query;
+        }
+
+        if (settings.Search.Saved.Count > SearchSettings.MaxSaved)
+            settings.Search.Saved.RemoveRange(SearchSettings.MaxSaved, settings.Search.Saved.Count - SearchSettings.MaxSaved);
         settings.Search.History ??= [];
         if (settings.Search.History.Count > 50)
             settings.Search.History.RemoveRange(50, settings.Search.History.Count - 50);

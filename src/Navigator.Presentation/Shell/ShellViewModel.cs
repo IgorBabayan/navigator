@@ -455,6 +455,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             case "view.alwaysOnTop": ToggleAlwaysOnTopCommand.Execute(null); break;
             case "view.compactOverlay": ToggleCompactOverlayCommand.Execute(null); break;
             case "view.columns": pane?.SetLayoutCommand.Execute(FolderLayout.Columns); break;
+            case "view.content": pane?.SetLayoutCommand.Execute(FolderLayout.Content); break;
             case "view.splitPane": ToggleSplitViewCommand.Execute(null); break;
             case "view.sidebar": ToggleSidebarCommand.Execute(null); break;
             case "view.previewPane": TogglePreviewCommand.Execute(null); break;
@@ -471,6 +472,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             case "nav.up": pane?.GoUpCommand.Execute(null); break;
             case "nav.refresh": pane?.RefreshCommand.Execute(null); break;
             case "nav.home": GoHomeCommand.Execute(null); break;
+            case "nav.saveSearch": pane?.SaveSearchCommand.Execute(null); break;
             case "item.open": pane?.OpenSelectedCommand.Execute(null); break;
             case "item.newFolder": pane?.NewFolderCommand.Execute(null); break;
             case "item.newFile": pane?.NewFileCommand.Execute(null); break;
