@@ -368,12 +368,50 @@ public sealed class ExpandGlyphConverter : IValueConverter
 
 public sealed partial class HomeView : UserControl
 {
+    private static readonly object ToolItemTag = new();
+
     public HomeView() => InitializeComponent();
+
+    /// <summary>Adds the drive's tools (Format, Disk Cleanup, Optimize, BitLocker) to its menu; asked only when it opens.</summary>
+    private void OnDriveMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (sender is not ContextMenu { DataContext: Presentation.Panes.VolumeItemViewModel drive } menu)
+            return;
+        for (var i = menu.Items.Count - 1; i >= 0; i--)
+        {
+            if (menu.Items[i] is Control { Tag: var tag } && ReferenceEquals(tag, ToolItemTag))
+                menu.Items.RemoveAt(i);
+        }
+
+        if (drive.Tools.Count == 0)
+            return;
+        menu.Items.Add(new Separator { Tag = ToolItemTag });
+        foreach (var tool in drive.Tools)
+        {
+            menu.Items.Add(new MenuItem
+            {
+                Header = tool.Title,
+                Command = tool.Command,
+                Tag = ToolItemTag,
+                Icon = new Controls.IconView { Kind = tool.IconKey, Width = 16, Height = 16 },
+            });
+        }
+    }
 }
 
 public sealed partial class PreviewPaneView : UserControl
 {
     public PreviewPaneView() => InitializeComponent();
+
+    private void OnShowPreview(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => SetMode(detailsOnly: false);
+
+    private void OnShowDetails(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => SetMode(detailsOnly: true);
+
+    private void SetMode(bool detailsOnly)
+    {
+        if (DataContext is Presentation.Details.PreviewViewModel preview)
+            preview.IsDetailsOnly = detailsOnly;
+    }
 }
 
 public sealed partial class OperationsView : UserControl

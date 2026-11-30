@@ -54,6 +54,23 @@ public static class PlatformServices
     }
 
     /// <summary>Mounting disk images, ejecting drives, mapping and disconnecting network drives.</summary>
+    /// <summary>Format, Disk Cleanup, Optimize and BitLocker (Windows); GNOME Disks and the usage analyzer (Linux); Disk Utility (macOS).</summary>
+    public static IDriveTools CreateDriveTools() => CreateSystemTools() as IDriveTools ?? UnsupportedSystemTools.Instance;
+
+    /// <summary>Print (every platform with a print system) and Pin to Start (Windows).</summary>
+    public static IItemVerbs CreateItemVerbs() => CreateSystemTools() as IItemVerbs ?? UnsupportedSystemTools.Instance;
+
+    private static object CreateSystemTools()
+    {
+        if (OperatingSystem.IsWindows())
+            return new SystemTools.WindowsSystemTools();
+        if (OperatingSystem.IsLinux())
+            return new SystemTools.LinuxSystemTools();
+        if (OperatingSystem.IsMacOS())
+            return new SystemTools.MacSystemTools();
+        return UnsupportedSystemTools.Instance;
+    }
+
     public static IDriveService CreateDriveService()
     {
         if (OperatingSystem.IsWindows())

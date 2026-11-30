@@ -521,6 +521,14 @@ public sealed partial class PaneViewModel
             _sort = new SortOptions(preference.SortColumn, preference.SortDirection, files.ListFoldersFirst);
             _groupBy = preference.GroupBy;
         }
+        else if (_location.IsFolder && _location.Path is { } templated
+                 && FolderTemplates.Layout(FolderTemplates.Resolve(templated, files.FolderTemplates)) is { } templateLayout)
+        {
+            // "Optimize this folder for" (Properties → Customize): the template's layout, the user's default order.
+            _layout = templateLayout;
+            _sort = new SortOptions(files.DefaultSortColumn, files.DefaultSortDirection, files.ListFoldersFirst);
+            _groupBy = files.DefaultGroupBy;
+        }
         else if (_location.Kind == LocationKind.Gallery)
         {
             // Explorer's Gallery: large thumbnails, newest first, grouped by date.

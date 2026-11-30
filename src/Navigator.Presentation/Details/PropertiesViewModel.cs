@@ -5,6 +5,7 @@ using Navigator.Core.Formatting;
 using Navigator.Core.Hashing;
 using Navigator.Core.IO;
 using Navigator.Core.Platform;
+using Navigator.Core.Settings;
 using Navigator.Presentation.Items;
 using Navigator.Presentation.Localization;
 
@@ -68,7 +69,8 @@ public sealed record PropertiesServices(
     IFolderIconService FolderIcons,
     IPreviousVersionsProvider PreviousVersions,
     IItemAttributeService? Attributes = null,
-    Func<Services.ConfirmRequest, Task<Services.ConfirmResponse>>? Confirm = null);
+    Func<Services.ConfirmRequest, Task<Services.ConfirmResponse>>? Confirm = null,
+    IFolderTemplateStore? FolderTemplates = null);
 
 /// <summary>
 /// Properties window with the tabs Explorer shows for the item:
@@ -148,6 +150,8 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
 
             if (isFolder && services.FolderIcons.IsSupported)
                 FolderIcon = new FolderIconTabViewModel(path, services.FolderIcons, localizer, pickFile, _lifetime.Token);
+            if (isFolder && services.FolderTemplates is { } templates)
+                FolderTemplate = new FolderTemplateViewModel(path, templates, localizer);
         }
     }
 
@@ -196,6 +200,14 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
     }
 
     public bool HasFolderIcon => FolderIcon is not null;
+
+    /// <summary>"Optimize this folder for" (folders).</summary>
+    public FolderTemplateViewModel? FolderTemplate { get; }
+
+    public bool HasFolderTemplate => FolderTemplate is not null;
+
+    /// <summary>The Customize tab: a folder's template and/or icon.</summary>
+    public bool HasCustomize => HasFolderIcon || HasFolderTemplate;
 
     /// <summary>Attribute check boxes of the General tab (null for items that are gone).</summary>
     public AttributesViewModel? Attributes { get; }

@@ -46,6 +46,9 @@ public sealed class VolumeItemViewModel(VolumeInfo volume, string name, string d
     /// <summary>Mapped network drives / mounted shares offer "Disconnect".</summary>
     public bool CanDisconnect { get; init; }
 
+    /// <summary>Format, Disk Cleanup, Optimize, BitLocker (whichever the system has for this drive).</summary>
+    public IReadOnlyList<SidebarCommandViewModel> Tools { get; init; } = [];
+
     public bool HasDriveActions => CanEject || CanDisconnect;
 
     public string IconKey => Volume.Kind switch
@@ -221,8 +224,12 @@ public sealed class HomeViewModel : ObservableObject
         // Drive queries can block on disconnected network drives: never on the UI thread.
         var volumes = await Task.Run(_services.Volumes.GetVolumes, cancellationToken).ConfigureAwait(true);
         Drives.Clear();
+        var hideEmpty = _services.Settings.Current.FilesAndFolders.HideEmptyDrives;
         foreach (var volume in volumes)
-            Drives.Add(CreateVolumeItem(volume, localizer, _drives));
+        {
+            if (VolumeFilter.IsShown(volume, hideEmpty))
+                Drives.Add(CreateVolumeItem(volume, localizer, _drives));
+        }
 
         OnPropertyChanged(string.Empty);
     }
@@ -241,6 +248,7 @@ public sealed class HomeViewModel : ObservableObject
         {
             CanEject = drives?.CanEject(volume) == true,
             CanDisconnect = drives?.CanDisconnect(volume) == true,
+            Tools = drives?.ToolCommandsFor(volume) ?? [],
         };
     }
 

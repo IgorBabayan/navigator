@@ -107,6 +107,27 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Explorer's Details pane (Alt+Shift+P): the picture and the item's properties, without reading file contents
+    /// (no text, document text or playback), so it stays cheap while moving through a folder.
+    /// </summary>
+    public bool IsDetailsOnly
+    {
+        get => _isDetailsOnly;
+        set
+        {
+            if (!SetProperty(ref _isDetailsOnly, value))
+                return;
+            StopPlayback();
+            OnPropertyChanged(nameof(CanPlay));
+            TogglePlaybackCommand.NotifyCanExecuteChanged();
+            if (_isEnabled)
+                _ = RefreshAsync();
+        }
+    }
+
+    private bool _isDetailsOnly;
+
     public PreviewKind Kind
     {
         get => _kind;
@@ -137,7 +158,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
     public bool IsMedia => _kind is PreviewKind.Audio or PreviewKind.Video;
 
     /// <summary>The selection is an audio file this platform can play.</summary>
-    public bool CanPlay => _kind == PreviewKind.Audio && _services.AudioPlayer.IsSupported && _loadedPath is not null;
+    public bool CanPlay => _kind == PreviewKind.Audio && !_isDetailsOnly && _services.AudioPlayer.IsSupported && _loadedPath is not null;
 
     public bool HasNothing => _kind == PreviewKind.None;
 
@@ -408,7 +429,8 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
             if (document is not null)
             {
                 Properties = [.. FileDetails.DocumentRows(document, localizer), .. Properties];
-                Text = document.IsTruncated ? document.Text + "\n…" : document.Text;
+                if (!_isDetailsOnly)
+                    Text = document.IsTruncated ? document.Text + "\n…" : document.Text;
             }
 
             Image = await imageTask.ConfigureAwait(true);
@@ -422,7 +444,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (ItemCategories.IsPreviewableText(extension) || entry.Length is > 0 and < 4096 && extension.Length == 0)
+        if (!_isDetailsOnly && (ItemCategories.IsPreviewableText(extension) || entry.Length is > 0 and < 4096 && extension.Length == 0))
         {
             var text = await Task.Run(() => ReadTextPreview(path), token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();

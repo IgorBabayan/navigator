@@ -431,9 +431,27 @@
       </TabItem>
 
       <!-- ── Customize (folders) ──────────────────────────── -->
-      <TabItem Header="{c:Tr Properties.Customize}" Tag="customize" IsVisible="{Binding HasFolderIcon}">
-        <Panel DataContext="{Binding FolderIcon}">
-        <ScrollViewer x:DataType="d:FolderIconTabViewModel">
+      <TabItem Header="{c:Tr Properties.Customize}" Tag="customize" IsVisible="{Binding HasCustomize}">
+        <ScrollViewer>
+        <StackPanel>
+        <!-- "Optimize this folder for" -->
+        <Panel DataContext="{Binding FolderTemplate}" IsVisible="{Binding $parent[ScrollViewer].((d:PropertiesViewModel)DataContext).HasFolderTemplate}">
+          <StackPanel x:DataType="d:FolderTemplateViewModel" Margin="8,12,8,0" Spacing="12">
+            <TextBlock Classes="section" Text="{c:Tr FolderTemplate.Title}" />
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="140,*">
+                  <TextBlock Classes="caption" Text="{c:Tr FolderTemplate.OptimizeFor}" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MinWidth="200" />
+                </Grid>
+                <CheckBox Content="{c:Tr FolderTemplate.IncludeSubfolders}" IsChecked="{Binding IncludeSubfolders}" />
+                <TextBlock Classes="caption" Text="{c:Tr FolderTemplate.Hint}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Panel>
+        <Panel DataContext="{Binding FolderIcon}" IsVisible="{Binding $parent[ScrollViewer].((d:PropertiesViewModel)DataContext).HasFolderIcon}">
+        <StackPanel x:DataType="d:FolderIconTabViewModel">
           <StackPanel Margin="8,12" Spacing="12">
             <TextBlock Classes="section" Text="{c:Tr FolderIcon.Title}" />
             <Border Classes="card">
@@ -456,8 +474,10 @@
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
             <TextBlock Classes="caption" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
           </StackPanel>
-        </ScrollViewer>
+        </StackPanel>
         </Panel>
+        </StackPanel>
+        </ScrollViewer>
       </TabItem>
     </TabControl>
   </DockPanel>

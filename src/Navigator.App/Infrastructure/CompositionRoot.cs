@@ -83,7 +83,9 @@ internal static class CompositionRoot
             PlatformServices.CreateDesktopBackground(provider.GetRequiredService<IPlatformInfo>()),
             PlatformServices.CreateFontInstaller(),
             PlatformServices.CreateDriveService(),
-            PlatformServices.CreateShareService()));
+            PlatformServices.CreateShareService(),
+            PlatformServices.CreateDriveTools(),
+            PlatformServices.CreateItemVerbs()));
         services.AddSingleton(_ => PlatformServices.CreateFileClipboard());
         services.AddSingleton(provider => PlatformServices.CreateNewItemTemplates(provider.GetRequiredService<IPlatformInfo>()));
         services.AddSingleton(provider => PlatformServices.CreateGlobalHotkey(provider.GetRequiredService<IPlatformInfo>()));
@@ -126,7 +128,8 @@ internal static class CompositionRoot
             provider.GetRequiredService<IPreviousVersionsProvider>(),
             provider.GetRequiredService<IItemAttributeService>(),
             // Resolved when asked: the dialog service itself opens the Properties window with these services.
-            request => provider.GetRequiredService<IDialogService>().ConfirmAsync(request)));
+            request => provider.GetRequiredService<IDialogService>().ConfirmAsync(request),
+            new Navigator.Presentation.Details.SettingsFolderTemplateStore(provider.GetRequiredService<SettingsService>())));
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<ThumbnailProvider>();

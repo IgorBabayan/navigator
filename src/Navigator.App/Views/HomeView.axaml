@@ -54,7 +54,7 @@
                       Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).OpenCommand}" CommandParameter="{Binding Volume.RootPath}"
                       c:Motion.Enter="True">
                 <Button.ContextMenu>
-                  <ContextMenu>
+                  <ContextMenu Opening="OnDriveMenuOpening">
                     <MenuItem c:MenuIcon.Kind="TabPlus" Header="{c:Tr Command.OpenInNewTab}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).OpenInNewTabCommand}" CommandParameter="{Binding Volume.RootPath}" />
                     <Separator IsVisible="{Binding HasDriveActions}" />
                     <MenuItem c:MenuIcon.Kind="Eject" Header="{c:Tr Command.Eject}" IsVisible="{Binding CanEject}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).EjectCommand}" CommandParameter="{Binding}" />

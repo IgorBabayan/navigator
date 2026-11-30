@@ -661,6 +661,15 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool ShowFileExtensions { get => S.FilesAndFolders.ShowFileExtensions; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowFileExtensions, (s, v) => s.FilesAndFolders.ShowFileExtensions = v); }
 
+    public bool HideEmptyDrives { get => S.FilesAndFolders.HideEmptyDrives; set => Set("filesAndFolders", value, s => s.FilesAndFolders.HideEmptyDrives, (s, v) => s.FilesAndFolders.HideEmptyDrives = v); }
+
+    public bool ShowEncryptedOrCompressedInColor { get => S.FilesAndFolders.ShowEncryptedOrCompressedInColor; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowEncryptedOrCompressedInColor, (s, v) => s.FilesAndFolders.ShowEncryptedOrCompressedInColor = v); }
+
+    public bool ShowFullPathInTitleBar { get => S.FilesAndFolders.ShowFullPathInTitleBar; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowFullPathInTitleBar, (s, v) => s.FilesAndFolders.ShowFullPathInTitleBar = v); }
+
+    /// <summary>NTFS encryption and compression exist on Windows only.</summary>
+    public static bool AreFileColorsSupported => OperatingSystem.IsWindows();
+
     public bool OpenZipAsFolder { get => S.FilesAndFolders.OpenZipAsFolder; set => Set("filesAndFolders", value, s => s.FilesAndFolders.OpenZipAsFolder, (s, v) => s.FilesAndFolders.OpenZipAsFolder = v); }
 
     public bool UseSystemIcons { get => S.FilesAndFolders.UseSystemIcons; set => Set("filesAndFolders", value, s => s.FilesAndFolders.UseSystemIcons, (s, v) => s.FilesAndFolders.UseSystemIcons = v); }

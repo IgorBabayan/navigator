@@ -14,7 +14,7 @@
         <c:IconView Kind="{Binding IconKey}" SystemIcon="{Binding SystemIconKey}" Badge="{Binding BadgeIcon}" BadgeTint="{Binding BadgeTint}" Width="32" Height="32" IsVisible="{Binding !HasThumbnail}" />
         <Image Source="{Binding Thumbnail, Converter={x:Static v:ImageConverter.Instance}}" IsVisible="{Binding HasThumbnail}" Stretch="Uniform" />
       </Panel>
-      <TextBlock Grid.Column="2" Classes="itemName" Text="{Binding DisplayName}" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" Margin="0,0,12,1" />
+      <TextBlock Grid.Column="2" Classes="itemName" Classes.encrypted="{Binding IsEncryptedTint}" Classes.compressed="{Binding IsCompressedTint}" Text="{Binding DisplayName}" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" Margin="0,0,12,1" />
       <TextBlock Grid.Column="2" Grid.Row="1" Classes="caption" Text="{Binding ContentDetailText}" VerticalAlignment="Top" TextTrimming="CharacterEllipsis" Margin="0,1,12,0" />
       <TextBlock Grid.Column="3" Classes="caption" Text="{Binding ModifiedText}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,0,1" />
       <TextBlock Grid.Column="3" Grid.Row="1" Classes="caption" Text="{Binding SizeText}" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,1,0,0" />

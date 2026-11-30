@@ -374,6 +374,52 @@ public sealed class FolderTree
             SelectNode(null);
     }
 
+    /// <summary>The folders whose children are shown: what a watcher needs to observe to keep the tree current.</summary>
+    public IReadOnlyList<string> ExpandedPaths()
+    {
+        var paths = new List<string>();
+        foreach (var row in Rows)
+        {
+            if (row.IsExpanded)
+                paths.Add(row.Path);
+        }
+
+        return paths;
+    }
+
+    /// <summary>
+    /// A folder changed on disk (a subfolder was created, deleted or renamed): an expanded row is listed again (only
+    /// changed rows move), a collapsed one just learns that it may have children. Folders not in the tree are ignored.
+    /// </summary>
+    public async Task RefreshFolderAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        FolderTreeNode? node = null;
+        foreach (var row in Rows)
+        {
+            if (!row.IsMore && PathUtil.AreEqual(row.Path, path))
+            {
+                node = row;
+                break;
+            }
+        }
+
+        if (node is null)
+            return;
+        if (node.IsExpanded)
+        {
+            await ExpandAsync(node, cancellationToken).ConfigureAwait(true);
+            if (_selected is not null && !Rows.Contains(_selected))
+                SelectNode(null);
+        }
+        else
+        {
+            // The listing is left for the next expand; the expander appears so a new first subfolder can be reached.
+            node.Children = null;
+            node.MayHaveChildren = true;
+        }
+    }
+
     /// <summary>Replaces a "more" row with the next batch of its folder's children.</summary>
     public void ShowMore(FolderTreeNode more)
     {

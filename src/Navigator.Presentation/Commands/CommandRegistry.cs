@@ -31,6 +31,7 @@ public static class CommandRegistry
         new("view.splitPane", "Command.ToggleSplitView", ["Primary+Shift+S"], "View"),
         new("view.sidebar", "Command.ToggleSidebar", ["Primary+B"], "View"),
         new("view.previewPane", "Command.TogglePreviewPane", ["Alt+P"], "View"),
+        new("view.detailsPane", "Command.ToggleDetailsPane", ["Alt+Shift+P"], "View"),
         new("view.hiddenItems", "Command.ToggleHiddenItems", ["Primary+H"], "View"),
         new("view.details", "Command.LayoutDetails", ["Primary+Shift+1"], "View"),
         new("view.list", "Command.LayoutList", ["Primary+Shift+2"], "View"),

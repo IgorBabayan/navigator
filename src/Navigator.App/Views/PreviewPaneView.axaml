@@ -8,6 +8,11 @@
   <Border Classes="layer" BorderThickness="1,1,0,0" CornerRadius="0" Margin="4,0,0,0" c:Motion.Enter="True">
     <ScrollViewer>
       <StackPanel Margin="20" Spacing="12">
+        <!-- Preview or Details (Alt+P / Alt+Shift+P): the same pane, with or without the file's contents -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2">
+          <Button Classes="subtle" Classes.accent="{Binding !IsDetailsOnly}" Content="{c:Tr PreviewPane.Preview}" ToolTip.Tip="Alt+P" Click="OnShowPreview" />
+          <Button Classes="subtle" Classes.accent="{Binding IsDetailsOnly}" Content="{c:Tr PreviewPane.Details}" ToolTip.Tip="Alt+Shift+P" Click="OnShowDetails" />
+        </StackPanel>
         <!-- Picture: photo, video frame, PDF or document page, album art; the type icon otherwise. -->
         <Panel MinHeight="120" MaxHeight="320">
           <c:IconView Kind="{Binding IconKey}" Width="96" Height="96" IsVisible="{Binding !HasImage}" HorizontalAlignment="Center" VerticalAlignment="Center" />

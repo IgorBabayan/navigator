@@ -15,7 +15,7 @@
           <c:IconView Kind="{Binding IconKey}" SystemIcon="{Binding SystemIconKey}" Badge="{Binding BadgeIcon}" BadgeTint="{Binding BadgeTint}" Width="{StaticResource Size.RowIcon}" Height="{StaticResource Size.RowIcon}" IsVisible="{Binding !HasThumbnail}" />
           <Image Source="{Binding Thumbnail, Converter={x:Static v:ImageConverter.Instance}}" IsVisible="{Binding HasThumbnail}" Stretch="UniformToFill" />
         </Panel>
-        <TextBlock Grid.Column="2" Classes="itemName" Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+        <TextBlock Grid.Column="2" Classes="itemName" Classes.encrypted="{Binding IsEncryptedTint}" Classes.compressed="{Binding IsCompressedTint}" Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
       </Grid>
       <TextBlock c:DetailsCellsPanel.Cell="modified" Width="{Binding $parent[v:PaneView].Columns.ModifiedWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowModified}" Classes="secondary" Text="{Binding ModifiedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />
       <TextBlock c:DetailsCellsPanel.Cell="type" Width="{Binding $parent[v:PaneView].Columns.TypeWidth}" IsVisible="{Binding $parent[v:PaneView].Columns.ShowType}" Classes="secondary" Text="{Binding TypeText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Padding="8,0" />

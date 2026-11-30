@@ -71,6 +71,20 @@ public sealed record VolumeInfo(
     public double UsedFraction => TotalBytes > 0 ? Math.Clamp(1 - ((double)FreeBytes / TotalBytes), 0, 1) : 0;
 }
 
+/// <summary>Which volumes are listed (sidebar, Home).</summary>
+public static class VolumeFilter
+{
+    /// <summary>
+    /// "Hide empty drives": a removable or optical drive with no media (a card reader without a card, an empty DVD
+    /// drive) is left out. Disconnected network drives and fixed disks always stay, as in Explorer.
+    /// </summary>
+    public static bool IsShown(VolumeInfo volume, bool hideEmptyDrives)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+        return !hideEmptyDrives || volume.IsReady || volume.Kind is not (VolumeKind.Removable or VolumeKind.Optical);
+    }
+}
+
 public interface IVolumeProvider
 {
     IReadOnlyList<VolumeInfo> GetVolumes();

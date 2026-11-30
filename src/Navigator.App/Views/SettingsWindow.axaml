@@ -214,6 +214,9 @@
               <CheckBox Content="{c:Tr Settings.ShowDotFiles}" IsChecked="{Binding ShowDotFiles}" />
               <CheckBox Content="{c:Tr Settings.ShowProtectedSystemItems}" IsChecked="{Binding ShowProtectedSystemItems}" IsVisible="{Binding IsProtectedSystemItemsSupported}" />
               <CheckBox Content="{c:Tr Settings.ShowFileExtensions}" IsChecked="{Binding ShowFileExtensions}" />
+              <CheckBox Content="{c:Tr Settings.HideEmptyDrives}" IsChecked="{Binding HideEmptyDrives}" ToolTip.Tip="{c:Tr Settings.HideEmptyDrivesDescription}" />
+              <CheckBox Content="{c:Tr Settings.ShowEncryptedOrCompressedInColor}" IsChecked="{Binding ShowEncryptedOrCompressedInColor}" IsVisible="{x:Static p:SettingsViewModel.AreFileColorsSupported}" />
+              <CheckBox Content="{c:Tr Settings.ShowFullPathInTitleBar}" IsChecked="{Binding ShowFullPathInTitleBar}" />
               <CheckBox Content="{c:Tr Settings.UseSystemIcons}" IsChecked="{Binding UseSystemIcons}" />
               <CheckBox Content="{c:Tr Settings.ShowThumbnails}" IsChecked="{Binding ShowThumbnails}" />
               <CheckBox IsChecked="{Binding ShowMediaThumbnails}" IsEnabled="{Binding ShowThumbnails}" Margin="24,0,0,0" ToolTip.Tip="{c:Tr Settings.ShowMediaThumbnailsDescription}" Content="{c:Tr Settings.ShowMediaThumbnails}" />

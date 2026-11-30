@@ -345,17 +345,20 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The Libraries group: one entry per .library-ms file (listed on a pool thread); no files, no group.</summary>
-    private async Task LoadLibrariesAsync(SidebarSectionViewModel section, string librariesFolder)
+    /// <remarks>
+    /// Libraries whose folders are all pinned are left out (they would repeat Pinned), and the group appears only when
+    /// one remains, after the Drives group, so nothing jumps in after the sidebar is drawn.
+    /// </remarks>
+    private async Task LoadLibrariesAsync(SidebarSectionViewModel section, string librariesFolder, IReadOnlyCollection<string> shownFolders, int generation)
     {
-        var files = await Task.Run(() => LibraryFile.Enumerate(librariesFolder)).ConfigureAwait(true);
-        if (_disposed || !Sections.Contains(section))
+        var files = await Task.Run(() => LibraryFile.Enumerate(librariesFolder)
+            .Where(file => LibraryFile.Load(file, _services.KnownFolders) is { } library && LibraryFile.AddsTo(library, shownFolders))
+            .ToList()).ConfigureAwait(true);
+        if (_disposed || generation != _librariesGeneration || files.Count == 0)
             return;
-        if (files.Count == 0)
-        {
-            Sections.Remove(section);
-            return;
-        }
 
+        var drives = Sections.ToList().FindIndex(s => s.Id == DrivesSectionId);
+        Sections.Insert(drives >= 0 ? drives + 1 : Math.Min(1, Sections.Count), section);
         foreach (var file in files)
         {
             var name = LibraryFile.NameFromFile(file);
@@ -370,6 +373,17 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
             section.Items.Add(new SidebarItemViewModel(known is { } folder ? _services.Localizer["KnownFolder." + folder] : name, known?.ToString() ?? "Library", Location.Library(file)));
         }
     }
+
+    /// <summary>Watches the expanded folders of the Drives tree so new and deleted subfolders show without re-expanding.</summary>
+    private FolderTreeWatcher? _treeWatcher;
+
+    /// <summary>Roots of network shares and phones/cameras: their folders are not watched (slow, or not supported there).</summary>
+    private List<string> _unwatchedRoots = [];
+
+    private bool CanWatch(string folder) => !_unwatchedRoots.Any(root => PathUtil.IsSameOrDescendant(root, folder));
+
+    /// <summary>Counts sidebar rebuilds: a library listing that finishes after a newer rebuild is dropped.</summary>
+    private int _librariesGeneration;
 
     private IEnumerable<SidebarItemViewModel> AllItems() => TopItems.Concat(Sections.SelectMany(s => s.Items)).Concat(BottomItems);
 
@@ -412,7 +426,11 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         if (settings.ShowDrives)
         {
             // The tree outlives rebuilds (its expanded folders stay expanded); only the section header is recreated.
-            _folderTree ??= new FolderTree(ListSubfoldersAsync, count => _services.Localizer.Format("Sidebar.MoreFolders", count));
+            if (_folderTree is null)
+            {
+                _folderTree = new FolderTree(ListSubfoldersAsync, count => _services.Localizer.Format("Sidebar.MoreFolders", count));
+                _treeWatcher = new FolderTreeWatcher(_folderTree, _services.Dispatcher, CanWatch);
+            }
 
             // Header button: "Map network drive" (Windows dialog) or "Connect to server" (smb://, afp://…).
             IReadOnlyList<SidebarCommandViewModel> header = _drives.CanConnectNetworkDrive
@@ -429,16 +447,19 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         else
         {
             _treeWork?.Cancel();
+            _treeWatcher?.Dispose();
+            _treeWatcher = null;
             _folderTree = null;
         }
 
         OnPropertyChanged(nameof(FolderTree));
 
+        var librariesGeneration = ++_librariesGeneration;
         if (settings.ShowLibraries && LibraryFile.LibrariesFolder() is { } librariesFolder)
         {
             var libraries = new SidebarSectionViewModel(LibrariesSectionId, localizer["Sidebar.Libraries"], "Library") { IsExpanded = !collapsed.Contains(LibrariesSectionId) };
-            Sections.Add(libraries);
-            _ = LoadLibrariesAsync(libraries, librariesFolder);
+            IReadOnlyCollection<string> shown = settings.ShowQuickAccess ? [.. _pins.Paths] : [];
+            _ = LoadLibrariesAsync(libraries, librariesFolder, shown, librariesGeneration);
         }
 
         RebuildPluginSections(collapsed);
@@ -489,9 +510,12 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
             return;
 
         var roots = new List<FolderTreeRoot>(volumes.Count);
+        var hideEmpty = _services.Settings.Current.FilesAndFolders.HideEmptyDrives;
+        _hidingEmptyDrives = hideEmpty;
+        _unwatchedRoots = [.. volumes.Where(v => v.Kind is VolumeKind.Network or VolumeKind.Device).Select(v => v.RootPath)];
         foreach (var volume in volumes)
         {
-            if (volume.Kind == VolumeKind.Network)
+            if (volume.Kind == VolumeKind.Network || !VolumeFilter.IsShown(volume, hideEmpty))
                 continue;
             var model = HomeViewModel.CreateVolumeItem(volume, _services.Localizer);
             var entry = new SidebarItemViewModel(model.Name, model.IconKey, Location.Folder(volume.RootPath), model.Detail, systemIconKey: model.SystemIconKey)
@@ -709,7 +733,22 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         if (section is "*" or "sidebarTree")
             _services.Dispatcher.Post(() => _ = RevealInTreeAsync());
         if (section is "*" or "filesAndFolders")
+        {
             _services.Dispatcher.Post(RefreshTreeIfFilterChanged);
+            _services.Dispatcher.Post(RefreshVolumesIfHidingChanged);
+        }
+    }
+
+    private bool? _hidingEmptyDrives;
+
+    /// <summary>"Hide empty drives" was switched: the drive roots are listed again.</summary>
+    private void RefreshVolumesIfHidingChanged()
+    {
+        // Null until the drives were listed once; listing records the rule it used.
+        if (_hidingEmptyDrives is not { } shown || shown == _services.Settings.Current.FilesAndFolders.HideEmptyDrives)
+            return;
+        if (!_disposed && _folderTree is not null)
+            _ = LoadVolumesAsync();
     }
 
     /// <summary>Hidden/system/dot-file options changed: expanded tree folders are listed again with the new rules.</summary>
@@ -789,6 +828,8 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _treeWatcher?.Dispose();
+        _treeWatcher = null;
         _treeWork?.Cancel();
         _treeWork?.Dispose();
         _treeWork = null;

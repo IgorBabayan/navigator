@@ -129,7 +129,8 @@ public sealed class PaneServices(
 }
 
 /// <summary>The platform services behind the item actions: desktop pictures, fonts, drives and sharing.</summary>
-public sealed class ItemActionServices(IDesktopBackgroundService backgrounds, IFontInstaller fonts, IDriveService drives, IShareService share)
+public sealed class ItemActionServices(IDesktopBackgroundService backgrounds, IFontInstaller fonts, IDriveService drives, IShareService share,
+    IDriveTools? driveTools = null, IItemVerbs? verbs = null)
 {
     /// <summary>No item actions (tests, unsupported platforms).</summary>
     public static ItemActionServices Unsupported { get; } = new(UnsupportedItemActions.Instance, UnsupportedItemActions.Instance, UnsupportedItemActions.Instance, UnsupportedItemActions.Instance);
@@ -141,6 +142,12 @@ public sealed class ItemActionServices(IDesktopBackgroundService backgrounds, IF
     public IDriveService Drives { get; } = drives;
 
     public IShareService Share { get; } = share;
+
+    /// <summary>Format, Disk Cleanup, Optimize, BitLocker: the system's own drive tools.</summary>
+    public IDriveTools DriveTools { get; } = driveTools ?? UnsupportedSystemTools.Instance;
+
+    /// <summary>Print and Pin to Start.</summary>
+    public IItemVerbs Verbs { get; } = verbs ?? UnsupportedSystemTools.Instance;
 }
 
 /// <summary>Bridges background operation questions (conflicts, errors) to modal dialogs on the UI thread.</summary>

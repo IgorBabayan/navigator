@@ -13,6 +13,9 @@ namespace Navigator.Presentation.Items;
 /// <param name="systemIcons">The OS icon source; null (or unsupported) keeps Navigator's own icons for every row.</param>
 public sealed class ItemDisplayContext(Localizer localizer, bool showExtensions, ISystemIconProvider? systemIcons = null)
 {
+    /// <summary>Folder Options → names of encrypted files in green and of compressed files in blue.</summary>
+    public bool ColorEncryptedAndCompressed { get; init; }
+
     private static readonly string FolderIcon = SystemIconKey.Stock(SystemIconKind.Folder);
 
     private readonly ISystemIconProvider? _systemIcons = systemIcons is { IsSupported: true } ? systemIcons : null;
@@ -96,6 +99,12 @@ public sealed class FileItemViewModel : ObservableObject
     public bool IsDirectory => Entry.IsDirectory;
 
     public bool IsHiddenItem => Entry.IsHidden;
+
+    /// <summary>The name is drawn in the "encrypted" color (EFS), when Folder Options ask for it.</summary>
+    public bool IsEncryptedTint => _context.ColorEncryptedAndCompressed && (Entry.Attributes & FileAttributes.Encrypted) != 0;
+
+    /// <summary>The name is drawn in the "compressed" color (NTFS compression); encryption wins when both are set.</summary>
+    public bool IsCompressedTint => _context.ColorEncryptedAndCompressed && (Entry.Attributes & (FileAttributes.Compressed | FileAttributes.Encrypted)) == FileAttributes.Compressed;
 
     public bool IsSymbolicLink => Entry.IsSymbolicLink;
 

@@ -165,6 +165,12 @@ public sealed class SettingsStore
         settings.Performance.MaxBackgroundWorkers = Math.Clamp(settings.Performance.MaxBackgroundWorkers, 1, Environment.ProcessorCount);
         settings.Updates.CheckIntervalHours = Math.Clamp(settings.Updates.CheckIntervalHours, 0, 24 * 30);
         settings.FilesAndFolders.FolderViews ??= [];
+        settings.FilesAndFolders.FolderTemplates ??= [];
+        foreach (var key in settings.FilesAndFolders.FolderTemplates.Where(pair => pair.Value is null || string.IsNullOrWhiteSpace(pair.Key)
+                     || !Enum.IsDefined(pair.Value.Template)).Select(pair => pair.Key).ToList())
+            settings.FilesAndFolders.FolderTemplates.Remove(key);
+        if (settings.FilesAndFolders.FolderTemplates.Count > FolderTemplates.MaxEntries)
+            settings.FilesAndFolders.FolderTemplates.Clear();
         if (!Enum.IsDefined(settings.FilesAndFolders.QuickLook))
             settings.FilesAndFolders.QuickLook = Platform.QuickLookProvider.Automatic;
         settings.FilesAndFolders.Columns ??= new FilesAndFoldersSettings().Columns;

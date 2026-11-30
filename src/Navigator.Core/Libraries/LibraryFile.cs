@@ -78,6 +78,17 @@ public static class LibraryFile
         }
     }
 
+    /// <summary>
+    /// Whether a library shows something the sidebar does not already list: a library whose folders are all pinned
+    /// (Windows' Documents library is just the pinned Documents folder) would only repeat those entries.
+    /// </summary>
+    public static bool AddsTo(LibraryDescription library, IReadOnlyCollection<string> shownFolders)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(shownFolders);
+        return library.Folders.Any(folder => !shownFolders.Any(shown => IO.PathUtil.AreEqual(shown, folder.Path)));
+    }
+
     /// <summary>"Documents" for "…\Documents.library-ms".</summary>
     public static string NameFromFile(string path)
     {

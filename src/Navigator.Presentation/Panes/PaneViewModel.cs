@@ -884,7 +884,10 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
 
     private ItemDisplayContext CreateDisplayContext()
         => new(_services.Localizer, _services.Settings.Current.FilesAndFolders.ShowFileExtensions,
-            _services.Settings.Current.FilesAndFolders.UseSystemIcons ? _services.SystemIcons : null);
+            _services.Settings.Current.FilesAndFolders.UseSystemIcons ? _services.SystemIcons : null)
+        {
+            ColorEncryptedAndCompressed = _services.Settings.Current.FilesAndFolders.ShowEncryptedOrCompressedInColor,
+        };
 
     private void RaiseNavigationState()
     {

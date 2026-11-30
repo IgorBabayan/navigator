@@ -287,6 +287,15 @@ public sealed class FilesAndFoldersSettings
 
     public bool DoubleClickEmptyAreaGoesUp { get; set; } = true;
 
+    /// <summary>Folder Options → "Hide empty drives": card readers and disc drives without media are left out.</summary>
+    public bool HideEmptyDrives { get; set; } = true;
+
+    /// <summary>Folder Options → names of encrypted files in green and of compressed (NTFS) files in blue.</summary>
+    public bool ShowEncryptedOrCompressedInColor { get; set; }
+
+    /// <summary>Folder Options → "Display the full path in the title bar" (the window title the taskbar shows).</summary>
+    public bool ShowFullPathInTitleBar { get; set; }
+
     /// <summary>Double-clicking a ZIP archive browses it like a folder (read-only) instead of opening it in another app.</summary>
     public bool OpenZipAsFolder { get; set; } = true;
 
@@ -314,6 +323,9 @@ public sealed class FilesAndFoldersSettings
 
     /// <summary>Per-folder layout/sort preferences keyed by folder path. Bounded by <see cref="FolderViewPreferences"/>.</summary>
     public Dictionary<string, FolderViewPreference> FolderViews { get; set; } = [];
+
+    /// <summary>"Optimize this folder for" (Properties → Customize), by folder path.</summary>
+    public Dictionary<string, FolderTemplateSetting> FolderTemplates { get; set; } = [];
 
     public List<ColumnSetting> Columns { get; set; } =
     [

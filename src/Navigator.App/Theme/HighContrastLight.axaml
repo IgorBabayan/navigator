@@ -33,6 +33,8 @@
   <SolidColorBrush x:Key="Brush.DangerForeground" Color="#FFFFFF" />
   <SolidColorBrush x:Key="Brush.Warning" Color="#6B4100" />
   <SolidColorBrush x:Key="Brush.Success" Color="#005C00" />
+  <SolidColorBrush x:Key="Brush.Encrypted" Color="#005C00" />
+  <SolidColorBrush x:Key="Brush.Compressed" Color="#00009F" />
   <SolidColorBrush x:Key="Brush.ProgressTrack" Color="#4D000000" />
 
   <!-- Fluent control brushes (templates read them through DynamicResource) -->

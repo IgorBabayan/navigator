@@ -82,6 +82,12 @@ public sealed record PaneMenuCommands
 
     /// <summary>Disk images (ISO, VHD, DMG…): mount. Optional.</summary>
     public ICommand? MountImage { get; init; }
+
+    /// <summary>Print with the system (files with a print handler). Optional.</summary>
+    public ICommand? Print { get; init; }
+
+    /// <summary>Pin a program, shortcut or folder to Start (Windows). Optional.</summary>
+    public ICommand? PinToStart { get; init; }
 }
 
 /// <summary>
@@ -187,6 +193,8 @@ public static class PaneMenuComposer
             }.Build(),
             Optional(run.InstallFont, text["Command.InstallFont"], "FormatFont"),
             Optional(run.MountImage, text["Command.Mount"], "Disc", singleOnly: true),
+            Optional(run.PinToStart, text["Command.PinToStart"], "PinOutline", singleOnly: true),
+            Optional(run.Print, text["Command.Print"], "Printer"),
             SetAsMenu(input),
             Optional(run.RotateRight, text["Command.RotateRight"], "RotateRight"),
             Optional(run.RotateLeft, text["Command.RotateLeft"], "RotateLeft"),

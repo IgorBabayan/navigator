@@ -90,6 +90,8 @@ public sealed partial class PaneViewModel
         SetAsLockScreen = SetAsLockScreenCommand,
         InstallFont = InstallFontCommand,
         MountImage = MountImageCommand,
+        Print = PrintCommand,
+        PinToStart = PinToStartCommand,
     };
 
     private MenuScope CurrentScope => _location.Kind switch
