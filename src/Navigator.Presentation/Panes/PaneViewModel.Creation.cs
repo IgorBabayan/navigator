@@ -36,6 +36,7 @@ public sealed partial class PaneViewModel
             () => CompressSelectionAsync(ArchiveFormat.SevenZip, CompressionLevel.Optimal), () => CanModifySelection && SevenZipTool.IsAvailable);
         NewShortcutCommand = new AsyncRelayCommand(CreateShortcutHereAsync, () => CanCreateItems);
         NewFromTemplateCommand = new AsyncRelayCommand<NewItemTemplate>(CreateFromTemplateAsync, _ => CanCreateItems);
+        InitializeShortcutCommands();
 
         // The first pane starts the two slow lookups in the background, so no menu ever waits for them.
         if (Interlocked.Exchange(ref _creationWarmed, 1) == 0)
@@ -52,6 +53,7 @@ public sealed partial class PaneViewModel
         CompressToSevenZipCommand.NotifyCanExecuteChanged();
         NewShortcutCommand.NotifyCanExecuteChanged();
         NewFromTemplateCommand.NotifyCanExecuteChanged();
+        RaiseShortcutCommandState();
     }
 
     /// <summary>

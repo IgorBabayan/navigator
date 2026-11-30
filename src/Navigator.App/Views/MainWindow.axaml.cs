@@ -401,7 +401,9 @@ public sealed partial class MainWindow : Window
         _tabHoverTarget = null;
         SetTabDropHighlight(null);
         var pane = (TabBorderFrom(e.Source)?.DataContext as TabViewModel)?.ActivePane;
-        e.DragEffects = ItemDragDrop.Drop(e, pane?.DropDestination, pane, _volumes);
+        e.DragEffects = ItemDragDrop.IsRightButtonDrag
+            ? ItemDragDrop.DropWithMenu(e, pane?.DropDestination, pane, _volumes, this, _services.Localizer)
+            : ItemDragDrop.Drop(e, pane?.DropDestination, pane, _volumes);
         _tabDrop.Reset();
         e.Handled = true;
     }

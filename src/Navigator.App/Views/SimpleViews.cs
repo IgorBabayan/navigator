@@ -4,10 +4,13 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using Navigator.Core.Interaction;
 using Navigator.Core.IO;
 using Navigator.Core.Navigation;
+using Navigator.Presentation.Services;
 using Navigator.Presentation.Panes;
 using Navigator.Presentation.Shell;
 
@@ -19,16 +22,27 @@ public sealed partial class SidebarView : UserControl
     private const double PinEdge = 0.25;
 
     private SidebarItemViewModel? _pressed;
+    private FolderTreeNode? _pressedNode;
     private readonly IVolumeLocator _volumes;
+    private readonly PaneServices _services;
     private readonly DropEvaluator _drop;
     private Control? _dropHighlight;
     private string? _dropClass;
+
+    // Spring-loaded tree folders: resting a dragged item on a collapsed folder unfolds it.
+    private readonly HoverActivation _spring = new(HoverActivation.DefaultDelay);
+    private readonly DispatcherTimer _springTimer;
+    private FolderTreeNode? _springNode;
+    private int _dragSerial;
 
     public SidebarView()
     {
         InitializeComponent();
         _volumes = App.Services.GetRequiredService<IVolumeLocator>();
+        _services = App.Services.GetRequiredService<PaneServices>();
         _drop = new DropEvaluator(_volumes);
+        _springTimer = new DispatcherTimer { Interval = HoverActivation.DefaultDelay };
+        _springTimer.Tick += OnSpringTimerTick;
         // Drop target: pin folders to the pinned group (header, or between pinned entries), or copy/move/upload items
         // into a pinned folder, a drive or a server entry.
         DragDrop.SetAllowDrop(this, true);
@@ -107,6 +121,74 @@ public sealed partial class SidebarView : UserControl
             model.NavigateCommand.Execute(pressed);
     }
 
+    // ── Folder tree ────────────────────────────────────────────
+
+    private void OnTreeNodePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: FolderTreeNode node })
+            _pressedNode = node;
+    }
+
+    /// <summary>Left click opens the folder in the active pane (a "more" row shows the rest); middle click opens a new tab.</summary>
+    private void OnTreeNodeReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        var pressed = _pressedNode;
+        _pressedNode = null;
+        if (pressed is null || Model is not { } model)
+            return;
+
+        // The pressed row keeps the pointer: only a release over that same row is a click.
+        var released = (this.InputHitTest(e.GetPosition(this)) as Control)?.DataContext as FolderTreeNode;
+        if (!ReferenceEquals(pressed, released))
+            return;
+        if (e.InitialPressMouseButton == MouseButton.Middle)
+            model.OpenTreeNodeInNewTabCommand.Execute(pressed);
+        else if (e.InitialPressMouseButton == MouseButton.Left)
+            model.NavigateTreeNodeCommand.Execute(pressed);
+    }
+
+    /// <summary>Double-click also unfolds (or folds) the folder, as in Explorer's navigation pane.</summary>
+    private void OnTreeNodeDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // The expander arrow toggles by itself; its double-click must not toggle a third time.
+        if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is not null)
+            return;
+        if (sender is Control { DataContext: FolderTreeNode { IsMore: false } node } && Model is { } model)
+        {
+            model.ToggleTreeNodeCommand.Execute(node);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Tracks the tree folder under a drag; the timer unfolds it once the pointer rested there long enough.</summary>
+    private void TrackSpring(FolderTreeNode? node)
+    {
+        if (!_services.Settings.Current.FilesAndFolders.OpenFoldersOnDragHover)
+            node = null;
+        if (node is { IsExpanded: true } or { IsMore: true })
+            node = null;
+        if (!_spring.Hover(node?.Path, Environment.TickCount64))
+            return;
+        _springNode = node;
+        _springTimer.Stop();
+        if (node is not null)
+            _springTimer.Start();
+    }
+
+    private void StopSpring()
+    {
+        _springTimer.Stop();
+        _spring.Reset();
+        _springNode = null;
+    }
+
+    private void OnSpringTimerTick(object? sender, EventArgs e)
+    {
+        _springTimer.Stop();
+        if (_spring.Due(Environment.TickCount64) is not null && _springNode is { } node && Model is { } model)
+            _ = model.ExpandTreeNodeAsync(node);
+    }
+
     // ── Drop target ────────────────────────────────────────────
 
     private SidebarDropTarget DropTargetAt(DragEventArgs e)
@@ -118,6 +200,10 @@ public sealed partial class SidebarView : UserControl
         {
             if (visual is Border { DataContext: SidebarItemViewModel item } surface && surface.Classes.Contains("hoverable"))
                 return EntryTarget(model, item, surface, e.GetPosition(surface).Y);
+
+            // A folder of the tree: dropping copies/moves into it; resting there unfolds it.
+            if (visual is Border { DataContext: FolderTreeNode node } treeRow && treeRow.Classes.Contains("hoverable"))
+                return node.IsMore ? default : new SidebarDropTarget(SidebarDropKind.Into, null, treeRow, 0, "droptarget") { Path = node.Path, Node = node };
 
             // The pinned group's header pins at the end (also while the group is collapsed or empty).
             if (visual is Button { DataContext: SidebarSectionViewModel { IsReorderable: true } } header && model.CanPin)
@@ -141,7 +227,7 @@ public sealed partial class SidebarView : UserControl
         }
 
         return item.Location.Kind is LocationKind.Folder or LocationKind.Remote && item.Path is not null
-            ? new SidebarDropTarget(SidebarDropKind.Into, item, surface, 0, "droptarget")
+            ? new SidebarDropTarget(SidebarDropKind.Into, item, surface, 0, "droptarget") { Path = item.Path }
             : default;
     }
 
@@ -160,22 +246,38 @@ public sealed partial class SidebarView : UserControl
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
+        _dragSerial++;
         var target = DropTargetAt(e);
         e.DragEffects = target.Kind switch
         {
             SidebarDropKind.Pin => PinEffect(e),
-            SidebarDropKind.Into when ActivePane is not null => _drop.Evaluate(e, target.Item!.Path),
+            SidebarDropKind.Into when ActivePane is not null => _drop.Evaluate(e, target.Path),
             _ => DragDropEffects.None,
         };
         SetDropHighlight(e.DragEffects == DragDropEffects.None ? null : target.Surface, target.Highlight);
+        TrackSpring(ItemDragDrop.CarriesFiles(e) ? target.Node : null);
         e.Handled = true;
     }
 
-    /// <summary>Raised for every child crossed (Enter follows at once): only the highlight is cleared.</summary>
-    private void OnDragLeave(object? sender, DragEventArgs e) => SetDropHighlight(null, null);
+    /// <summary>
+    /// Raised for every child crossed (Enter follows at once): the highlight is cleared at once, the spring-loading
+    /// only when no other drag event followed (the drag really left the sidebar).
+    /// </summary>
+    private void OnDragLeave(object? sender, DragEventArgs e)
+    {
+        SetDropHighlight(null, null);
+        var serial = ++_dragSerial;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (serial == _dragSerial)
+                StopSpring();
+        });
+    }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
+        _dragSerial++;
+        StopSpring();
         var target = DropTargetAt(e);
         SetDropHighlight(null, null);
         _drop.Reset();
@@ -196,7 +298,9 @@ public sealed partial class SidebarView : UserControl
                 e.DragEffects = effect;
                 return;
             case SidebarDropKind.Into:
-                e.DragEffects = ItemDragDrop.Drop(e, target.Item!.Path, ActivePane, _volumes);
+                e.DragEffects = ItemDragDrop.IsRightButtonDrag
+                    ? ItemDragDrop.DropWithMenu(e, target.Path, ActivePane, _volumes, this, _services.Localizer)
+                    : ItemDragDrop.Drop(e, target.Path, ActivePane, _volumes);
                 return;
             default:
                 e.DragEffects = DragDropEffects.None;
@@ -230,7 +334,14 @@ internal enum SidebarDropKind
     Pin,
 }
 
-internal readonly record struct SidebarDropTarget(SidebarDropKind Kind, SidebarItemViewModel? Item, Control? Surface, int PinIndex, string? Highlight);
+internal readonly record struct SidebarDropTarget(SidebarDropKind Kind, SidebarItemViewModel? Item, Control? Surface, int PinIndex, string? Highlight)
+{
+    /// <summary>Folder that receives an <see cref="SidebarDropKind.Into"/> drop (a sidebar entry's or a tree folder's).</summary>
+    public string? Path { get; init; }
+
+    /// <summary>The tree folder under the pointer, for spring-loading; null on other entries.</summary>
+    public FolderTreeNode? Node { get; init; }
+}
 
 /// <summary>Section expanded → chevron down, collapsed → chevron right.</summary>
 public sealed class ExpandGlyphConverter : IValueConverter

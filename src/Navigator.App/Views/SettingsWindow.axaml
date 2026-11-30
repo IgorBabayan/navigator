@@ -218,6 +218,7 @@
             <Border Classes="setting"><StackPanel Spacing="4">
               <CheckBox Content="{c:Tr Settings.SingleClick}" IsChecked="{Binding OpenItemsWithSingleClick}" />
               <CheckBox Content="{c:Tr Settings.DoubleClickUp}" IsChecked="{Binding DoubleClickEmptyAreaGoesUp}" />
+              <CheckBox Content="{c:Tr Settings.OpenFoldersOnDragHover}" IsChecked="{Binding OpenFoldersOnDragHover}" />
               <CheckBox Content="{c:Tr Settings.FolderSizes}" IsChecked="{Binding CalculateFolderSizes}" />
               <CheckBox Content="{c:Tr Settings.ConfirmDelete}" IsChecked="{Binding ConfirmDelete}" /></StackPanel></Border>
             <Border Classes="setting"><Grid ColumnDefinitions="*,Auto"><StackPanel VerticalAlignment="Center"><TextBlock Text="{c:Tr Settings.QuickLook}" /><TextBlock Classes="description" Text="{c:Tr Settings.QuickLookDescription}" TextWrapping="Wrap" /></StackPanel>
@@ -248,7 +249,9 @@
               <CheckBox Content="{c:Tr Sidebar.Network}" IsChecked="{Binding SidebarShowNetwork}" />
               <CheckBox Content="{c:Tr Sidebar.Cloud}" IsChecked="{Binding SidebarShowCloud}" />
               <CheckBox Content="{c:Tr Sidebar.Tags}" IsChecked="{Binding SidebarShowTags}" />
-              <CheckBox Content="{c:Tr Location.Trash}" IsChecked="{Binding SidebarShowTrash}" /></StackPanel></Border>
+              <CheckBox Content="{c:Tr Location.Trash}" IsChecked="{Binding SidebarShowTrash}" />
+              <CheckBox Content="{c:Tr Sidebar.Folders}" IsChecked="{Binding SidebarShowFolderTree}" />
+              <CheckBox Content="{c:Tr Settings.ExpandTreeToCurrentFolder}" IsChecked="{Binding SidebarExpandTreeToCurrentFolder}" IsEnabled="{Binding SidebarShowFolderTree}" Margin="24,0,0,0" /></StackPanel></Border>
           </StackPanel>
 
           <!-- File operations -->

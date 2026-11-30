@@ -690,6 +690,8 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool DoubleClickEmptyAreaGoesUp { get => S.FilesAndFolders.DoubleClickEmptyAreaGoesUp; set => Set("filesAndFolders", value, s => s.FilesAndFolders.DoubleClickEmptyAreaGoesUp, (s, v) => s.FilesAndFolders.DoubleClickEmptyAreaGoesUp = v); }
 
+    public bool OpenFoldersOnDragHover { get => S.FilesAndFolders.OpenFoldersOnDragHover; set => Set("filesAndFolders", value, s => s.FilesAndFolders.OpenFoldersOnDragHover, (s, v) => s.FilesAndFolders.OpenFoldersOnDragHover = v); }
+
     public bool CalculateFolderSizes { get => S.FilesAndFolders.CalculateFolderSizes; set => Set("filesAndFolders", value, s => s.FilesAndFolders.CalculateFolderSizes, (s, v) => s.FilesAndFolders.CalculateFolderSizes = v); }
 
     public bool ConfirmDelete { get => S.FilesAndFolders.ConfirmDelete; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ConfirmDelete, (s, v) => s.FilesAndFolders.ConfirmDelete = v); }
@@ -738,6 +740,10 @@ public sealed class SettingsViewModel : ObservableObject
     public bool SidebarShowTags { get => S.Sidebar.ShowTags; set => Set("sidebarOptions", value, s => s.Sidebar.ShowTags, (s, v) => s.Sidebar.ShowTags = v); }
 
     public bool SidebarShowTrash { get => S.Sidebar.ShowTrash; set => Set("sidebarOptions", value, s => s.Sidebar.ShowTrash, (s, v) => s.Sidebar.ShowTrash = v); }
+
+    public bool SidebarShowFolderTree { get => S.Sidebar.ShowFolderTree; set => Set("sidebarOptions", value, s => s.Sidebar.ShowFolderTree, (s, v) => s.Sidebar.ShowFolderTree = v); }
+
+    public bool SidebarExpandTreeToCurrentFolder { get => S.Sidebar.ExpandTreeToCurrentFolder; set => Set("sidebarTree", value, s => s.Sidebar.ExpandTreeToCurrentFolder, (s, v) => s.Sidebar.ExpandTreeToCurrentFolder = v); }
 
     // ── File operations ─────────────────────────────────────
     public double MaxConcurrentOperations { get => S.Operations.MaxConcurrentOperations; set => Set("operations", (int)Math.Round(value), s => s.Operations.MaxConcurrentOperations, (s, v) => s.Operations.MaxConcurrentOperations = v); }

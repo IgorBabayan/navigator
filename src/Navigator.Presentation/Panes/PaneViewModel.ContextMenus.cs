@@ -82,6 +82,7 @@ public sealed partial class PaneViewModel
         CreateArchive = CreateArchiveCommand,
         CompressToSevenZip = CompressToSevenZipCommand,
         NewShortcut = NewShortcutCommand,
+        PasteShortcut = PasteShortcutCommand,
         RotateLeft = RotateLeftCommand,
         RotateRight = RotateRightCommand,
         SetAsWallpaper = SetAsWallpaperCommand,

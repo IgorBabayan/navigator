@@ -1,4 +1,5 @@
 using Navigator.Core.Formatting;
+using Navigator.Core.Interaction;
 using Navigator.Core.IO;
 using Navigator.Core.Monitoring;
 using Navigator.Core.Navigation;
@@ -38,6 +39,19 @@ public sealed partial class PaneViewModel
     public bool IsListLayout => _layout is FolderLayout.List or FolderLayout.Columns;
 
     public bool IsTileLayout => !IsDetailsLayout && !IsListLayout;
+
+    /// <summary>
+    /// Ctrl + mouse wheel: moves <paramref name="steps"/> layouts along Explorer's zoom order (positive = larger icons).
+    /// Returns false at either end, where nothing changes.
+    /// </summary>
+    public bool ZoomLayout(int steps)
+    {
+        var target = LayoutZoom.Step(_layout, steps);
+        if (target == _layout)
+            return false;
+        Layout = target;
+        return true;
+    }
 
     public SortOptions Sort
     {

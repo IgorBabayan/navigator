@@ -59,6 +59,7 @@ public static class CommandRegistry
         new("item.copy", "Command.Copy", ["Primary+C"], "Items"),
         new("item.cut", "Command.Cut", ["Primary+X"], "Items"),
         new("item.paste", "Command.Paste", ["Primary+V"], "Items"),
+        new("item.pasteShortcut", "Command.PasteShortcut", [], "Items"),
         new("item.duplicate", "Command.Duplicate", ["Primary+D"], "Items"),
         new("item.copyPath", "Command.CopyPath", ["Primary+Shift+C"], "Items"),
         new("item.selectAll", "Command.SelectAll", ["Primary+A"], "Items"),

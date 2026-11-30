@@ -55,6 +55,9 @@ public sealed record PaneMenuCommands
     /// <summary>"Create archive": asks for name, format and compression level. Optional (hosts without it get no entry).</summary>
     public ICommand? CreateArchive { get; init; }
 
+    /// <summary>"Paste shortcut": links to the copied items, in the shown folder. Optional.</summary>
+    public ICommand? PasteShortcut { get; init; }
+
     /// <summary>"Create name.7z" (needs an installed 7-Zip / libarchive program). Optional.</summary>
     public ICommand? CompressToSevenZip { get; init; }
 
@@ -308,6 +311,9 @@ public static class PaneMenuComposer
             new CommandEntry(run.Upload, text["Remote.Upload"], "Upload") { Scopes = MenuScope.Remote }.Build(),
             new CommandEntry(run.EmptyTrash, text["Command.EmptyTrash"], "Delete") { Scopes = MenuScope.Trash }.Build(),
             new CommandEntry(run.Paste, text["Command.Paste"], "Paste") { InStrip = true, Show = input.CanCreate, GestureId = "item.paste", Scopes = MenuScope.Folder }.Build(),
+            run.PasteShortcut is { } pasteShortcut
+                ? new CommandEntry(pasteShortcut, text["Command.PasteShortcut"], "Shortcut") { Scopes = MenuScope.Folder, GestureId = "item.pasteShortcut" }.Build()
+                : MenuEntry.Omitted,
             new CommandEntry(run.Properties, text["Command.Properties"], "Properties") { InStrip = true, Show = true, GestureId = "item.properties", Scopes = MenuScope.Folder }.Build(),
             new CommandEntry(run.OpenTerminal, text["Command.OpenTerminal"], "Terminal")
             {

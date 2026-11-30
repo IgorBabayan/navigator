@@ -1,21 +1,28 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Navigator.Core.IO;
 using Navigator.Core.Navigation;
 using Navigator.Presentation.Items;
+using Navigator.Presentation.Localization;
 using Navigator.Presentation.Panes;
 
 namespace Navigator.App.Views;
 
 /// <summary>Items being dragged by Navigator itself (any pane, any tab, any window of this process).</summary>
-internal sealed class ItemDrag(string[] paths, string[] localFolders)
+internal sealed class ItemDrag(string[] paths, string[] localFolders, bool isRightButton)
 {
     public IReadOnlyList<string> Paths { get; } = paths;
 
     /// <summary>Local folders among <see cref="Paths"/>: what the pinned group accepts.</summary>
     public IReadOnlyList<string> LocalFolders { get; } = localFolders;
+
+    /// <summary>Dragged with the right mouse button: the drop asks what to do (copy, move, create shortcuts).</summary>
+    public bool IsRightButton { get; } = isRightButton;
 }
 
 /// <summary>
@@ -42,9 +49,11 @@ internal static class ItemDragDrop
 
     /// <summary>
     /// Starts dragging <paramref name="items"/> and returns when the drop is done (or cancelled). Server items can only
-    /// be copied (uploads/downloads); local items can be copied, moved, or linked (pinned in the sidebar).
+    /// be copied (uploads/downloads); local items can be copied, moved, or linked (pinned in the sidebar). With
+    /// <paramref name="rightButton"/> the drop on a Navigator target shows Explorer's "Copy here / Move here / Create
+    /// shortcuts here" menu instead of acting at once.
     /// </summary>
-    public static async Task StartAsync(PointerPressedEventArgs trigger, Visual source, IReadOnlyList<FileItemViewModel> items)
+    public static async Task StartAsync(PointerPressedEventArgs trigger, Visual source, IReadOnlyList<FileItemViewModel> items, bool rightButton = false)
     {
         if (Active is not null || items.Count == 0)
             return;
@@ -75,7 +84,7 @@ internal static class ItemDragDrop
             transfer.Add(entry);
         }
 
-        Active = new ItemDrag(paths, [.. folders]);
+        Active = new ItemDrag(paths, [.. folders], rightButton);
         var allowed = anyRemote ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
         try
         {
@@ -174,6 +183,65 @@ internal static class ItemDragDrop
     }
 
     public static KeyModifiers PrimaryModifier => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    /// <summary>Navigator's own items are being dragged with the right mouse button.</summary>
+    public static bool IsRightButtonDrag => Active is { IsRightButton: true };
+
+    /// <summary>
+    /// Drop of a right-button drag: nothing is copied yet. Once the drop event has returned, a menu at the drop point
+    /// offers "Copy here", "Move here", "Create shortcuts here" (the default in bold) and "Cancel"; the chosen action runs
+    /// through <paramref name="executor"/> like any other drop. Choices the destination refuses are not offered.
+    /// </summary>
+    public static DragDropEffects DropWithMenu(DragEventArgs e, string? destination, PaneViewModel? executor, IVolumeLocator volumes, Control anchor, Localizer text)
+    {
+        if (executor is null || string.IsNullOrEmpty(destination) || Active is not { } drag)
+            return DragDropEffects.None;
+        var choices = DropPlanner.PlanRightDrop(drag.Paths, destination, volumes);
+        if (!choices.HasAny)
+            return DragDropEffects.None;
+
+        var sources = drag.Paths.ToArray();
+        var point = e.GetPosition(anchor);
+        Dispatcher.UIThread.Post(() => ShowDropMenu(anchor, point, sources, destination, choices, executor, text));
+        // The source is Navigator itself, which ignores the reported effect; "copy" keeps the OS from animating a refusal.
+        return DragDropEffects.Copy;
+    }
+
+    private static void ShowDropMenu(Control anchor, Point point, IReadOnlyList<string> sources, string destination, RightDropChoices choices,
+        PaneViewModel executor, Localizer text)
+    {
+        if (TopLevel.GetTopLevel(anchor) is null)
+            return; // the pane was closed meanwhile
+
+        var menu = new ContextMenu
+        {
+            Placement = PlacementMode.AnchorAndGravity,
+            PlacementAnchor = PopupAnchor.TopLeft,
+            PlacementGravity = PopupGravity.BottomRight,
+            PlacementRect = new Rect(point, new Size(1, 1)),
+        };
+
+        void Add(string key, string icon, bool enabled, bool isDefault, Func<Task> run)
+        {
+            if (!enabled)
+                return;
+            var entry = new MenuItem
+            {
+                Header = text[key],
+                Icon = new Controls.IconView { Kind = icon, Width = 16, Height = 16 },
+                FontWeight = isDefault ? FontWeight.Bold : FontWeight.Normal,
+            };
+            entry.Click += async (_, _) => await run().ConfigureAwait(true);
+            menu.Items.Add(entry);
+        }
+
+        Add("Command.CopyHere", "Copy", choices.CanCopy, choices.Default == DropAction.Copy, () => executor.TransferIntoAsync(sources, destination, move: false));
+        Add("Command.MoveHere", "FolderMove", choices.CanMove, choices.Default == DropAction.Move, () => executor.TransferIntoAsync(sources, destination, move: true));
+        Add("Command.CreateShortcutsHere", "Shortcut", choices.CanLink, isDefault: false, () => executor.CreateShortcutsInAsync(sources, destination));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = text["Dialog.Cancel"] });
+        menu.Open(anchor);
+    }
 
     private static IStorageItem? Resolve(IStorageProvider storage, string path, bool isDirectory)
     {

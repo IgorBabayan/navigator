@@ -236,6 +236,12 @@ public sealed class SidebarSettings
 
     public bool ShowTrash { get; set; } = true;
 
+    /// <summary>The "Folders" tree (home folder and drives, expandable like Explorer's navigation pane).</summary>
+    public bool ShowFolderTree { get; set; } = true;
+
+    /// <summary>The folder tree follows the active pane, expanding down to its folder ("Expand to open folder").</summary>
+    public bool ExpandTreeToCurrentFolder { get; set; }
+
     /// <summary>User pinned folders in display order. Null on first run means "use the platform defaults".</summary>
     public List<string>? PinnedFolders { get; set; }
 
@@ -271,6 +277,9 @@ public sealed class FilesAndFoldersSettings
     public bool OpenItemsWithSingleClick { get; set; }
 
     public bool DoubleClickEmptyAreaGoesUp { get; set; } = true;
+
+    /// <summary>Spring-loaded folders: resting a dragged item on a folder opens it (and expands it in the folder tree).</summary>
+    public bool OpenFoldersOnDragHover { get; set; } = true;
 
     public bool CalculateFolderSizes { get; set; }
 

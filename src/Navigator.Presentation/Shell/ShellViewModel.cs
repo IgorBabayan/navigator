@@ -481,6 +481,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             case "item.copy": pane?.CopyCommand.Execute(null); break;
             case "item.cut": pane?.CutCommand.Execute(null); break;
             case "item.paste": pane?.PasteCommand.Execute(null); break;
+            case "item.pasteShortcut": pane?.PasteShortcutCommand.Execute(null); break;
             case "item.duplicate": pane?.DuplicateCommand.Execute(null); break;
             case "item.copyPath": pane?.CopyPathCommand.Execute(null); break;
             case "item.selectAll": pane?.SelectAllCommand.Execute(null); break;

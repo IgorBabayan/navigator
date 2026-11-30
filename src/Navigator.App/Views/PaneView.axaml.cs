@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using Navigator.App.Views.Rows;
+using Navigator.Core.Interaction;
 using Navigator.Core.IO;
 using Navigator.Core.Navigation;
 using Navigator.Presentation.Items;
@@ -41,7 +42,16 @@ public sealed partial class PaneView : UserControl
     private FileItemViewModel? _pressedItem;
     private Point _pressPoint;
     private bool _dragging;
+
+    /// <summary>The pending press is a right-button press: a move drags with the right button, a release opens the menu.</summary>
+    private bool _rightPress;
+
+    // Spring-loaded folders: resting a dragged item on a folder opens it.
+    private readonly HoverActivation _spring = new(HoverActivation.DefaultDelay);
+    private readonly DispatcherTimer _springTimer = new() { Interval = HoverActivation.DefaultDelay };
+    private FileItemViewModel? _springFolder;
     private readonly TypeAheadSearch _typeAhead = new();
+    private readonly WheelStepAccumulator _zoomWheel = new();
     private FileItemViewModel? _renaming;
     private bool _renameEnding;
     private long _columnsNavigatedAt;
@@ -54,6 +64,7 @@ public sealed partial class PaneView : UserControl
     {
         InitializeComponent();
         _drop = new DropEvaluator(_volumes);
+        _springTimer.Tick += OnSpringTimerTick;
         ItemsHost.ItemTemplate = new RowTemplates(this);
         Columns.Load(_services.Settings.Current.FilesAndFolders.Columns, _services.Settings.Current.FilesAndFolders.ShowFileTagsColumn);
         Columns.PropertyChanged += (_, _) => SaveColumns();
@@ -82,6 +93,9 @@ public sealed partial class PaneView : UserControl
         Scroller.PointerMoved += OnPointerMoved;
         Scroller.PointerReleased += OnPointerReleased;
         Scroller.DoubleTapped += OnBackgroundDoubleTapped;
+
+        // Ctrl + wheel zooms the layout; taken while tunneling so the list does not scroll as well.
+        Scroller.AddHandler(PointerWheelChangedEvent, OnPointerWheelTunnel, RoutingStrategies.Tunnel);
 
         // Drop target: files and folders from other panes, other tabs, other windows and other applications.
         DragDrop.SetAllowDrop(Scroller, true);
@@ -440,14 +454,21 @@ public sealed partial class PaneView : UserControl
 
         if (point.Properties.IsRightButtonPressed)
         {
+            // As in Explorer the menu opens on release: pressing and moving drags the selection with the right button,
+            // and its drop asks whether to copy, move or create shortcuts.
             _pane.Selection.PrepareContextMenu(item);
-            ShowItemMenu(shift);
+            _pressedItem = item;
+            _pressPoint = point.Position;
+            _pressEvent = e;
+            _rightPress = true;
             e.Handled = true;
             return;
         }
 
         if (!point.Properties.IsLeftButtonPressed)
             return;
+
+        _rightPress = false;
 
         // The check box toggles the item in or out of the selection and keeps the rest; Shift adds a range.
         if (IsOnCheckBox(e.Source))
@@ -508,6 +529,24 @@ public sealed partial class PaneView : UserControl
         e.Pointer.Capture(Scroller);
     }
 
+    /// <summary>
+    /// Ctrl + mouse wheel steps through the layouts like Explorer's icon zoom (wheel up = larger icons). Touchpad deltas
+    /// are summed into whole steps so one swipe does not jump through every layout.
+    /// </summary>
+    private void OnPointerWheelTunnel(object? sender, PointerWheelEventArgs e)
+    {
+        if (_pane is null || !e.KeyModifiers.HasFlag(PrimaryModifier))
+        {
+            _zoomWheel.Reset();
+            return;
+        }
+
+        e.Handled = true;
+        var steps = _zoomWheel.Add(e.Delta.Y);
+        if (steps != 0)
+            _pane.ZoomLayout(steps);
+    }
+
     private void OnBackgroundDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (ItemFromSource(e.Source) is null && _services.Settings.Current.FilesAndFolders.DoubleClickEmptyAreaGoesUp)
@@ -532,7 +571,8 @@ public sealed partial class PaneView : UserControl
             return;
         }
 
-        if (_pressedItem is not null && !_dragging && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        var buttons = e.GetCurrentPoint(this).Properties;
+        if (_pressedItem is not null && !_dragging && (_rightPress ? buttons.IsRightButtonPressed : buttons.IsLeftButtonPressed))
         {
             var position = e.GetPosition(this);
             if (Math.Abs(position.X - _pressPoint.X) > DragThreshold || Math.Abs(position.Y - _pressPoint.Y) > DragThreshold)
@@ -550,19 +590,26 @@ public sealed partial class PaneView : UserControl
         var trigger = _pressEvent;
         if (pane is null || trigger is null || pane.IsTrash || pane.Selection.Count == 0)
         {
-            _pressedItem = null;
-            _pressEvent = null;
+            // Not draggable: a right press still opens its menu on release.
+            if (!_rightPress)
+            {
+                _pressedItem = null;
+                _pressEvent = null;
+            }
+
             return;
         }
 
         _dragging = true;
+        var rightButton = _rightPress;
         try
         {
-            await ItemDragDrop.StartAsync(trigger, this, [.. pane.Selection.SelectedItems]).ConfigureAwait(true);
+            await ItemDragDrop.StartAsync(trigger, this, [.. pane.Selection.SelectedItems], rightButton).ConfigureAwait(true);
         }
         finally
         {
             _dragging = false;
+            _rightPress = false;
             _pressedItem = null;
             _pressEvent = null;
         }
@@ -581,6 +628,18 @@ public sealed partial class PaneView : UserControl
         // A drag in progress ends in its own drop handling (the OS owns the pointer until then).
         if (_dragging)
             return;
+
+        if (_rightPress)
+        {
+            // Right click without a drag: the item menu (Shift adds the extended entries).
+            _rightPress = false;
+            _pressedItem = null;
+            _pressEvent = null;
+            if (_pane is not null && e.InitialPressMouseButton == MouseButton.Right)
+                ShowItemMenu(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            e.Handled = true;
+            return;
+        }
 
         if (_pressedItem is { IsDirectory: true } folder && _pane is { IsColumnsLayout: true } columns && e.InitialPressMouseButton == MouseButton.Left
             && !e.KeyModifiers.HasFlag(PrimaryModifier) && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
@@ -628,8 +687,49 @@ public sealed partial class PaneView : UserControl
             ShowDropOverlay(e.DragEffects, destination, folder?.DataContext as FileItemViewModel);
         else
             HideDropOverlay();
+        TrackSpring(ItemDragDrop.CarriesFiles(e) ? folder?.DataContext as FileItemViewModel : null);
         AutoScroll(e);
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// Spring-loaded folders: the folder under a drag is tracked, and the timer opens it once the pointer rested on it for
+    /// <see cref="HoverActivation.Delay"/>. A dragged folder never opens itself.
+    /// </summary>
+    private void TrackSpring(FileItemViewModel? folder)
+    {
+        if (folder is not null && (!_services.Settings.Current.FilesAndFolders.OpenFoldersOnDragHover
+            || ItemDragDrop.Active?.Paths.Any(p => PathUtil.AreEqual(p, folder.FullPath)) == true))
+        {
+            folder = null;
+        }
+
+        if (!_spring.Hover(folder?.FullPath, Environment.TickCount64))
+            return;
+        _springFolder = folder;
+        _springTimer.Stop();
+        if (folder is not null)
+            _springTimer.Start();
+    }
+
+    private void StopSpring()
+    {
+        _springTimer.Stop();
+        _spring.Reset();
+        _springFolder = null;
+    }
+
+    private void OnSpringTimerTick(object? sender, EventArgs e)
+    {
+        _springTimer.Stop();
+        if (_spring.Due(Environment.TickCount64) is null || _springFolder is not { } folder || _pane is not { } pane)
+            return;
+        _springFolder = null;
+        SetDropHighlight(null);
+        if (pane.IsColumnsLayout)
+            pane.OpenInColumns(folder);
+        else
+            _ = pane.OpenItemAsync(folder);
     }
 
     /// <summary>
@@ -646,17 +746,21 @@ public sealed partial class PaneView : UserControl
                 return;
             SetDropHighlight(null);
             HideDropOverlay();
+            StopSpring();
         });
     }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
         _dragEventSerial++;
+        StopSpring();
         var (destination, _) = DropTargetAt(e);
         SetDropHighlight(null);
         HideDropOverlay();
         _drop.Reset();
-        e.DragEffects = ItemDragDrop.Drop(e, destination, _pane, _volumes);
+        e.DragEffects = ItemDragDrop.IsRightButtonDrag
+            ? ItemDragDrop.DropWithMenu(e, destination, _pane, _volumes, this, Text)
+            : ItemDragDrop.Drop(e, destination, _pane, _volumes);
         e.Handled = true;
     }
 
