@@ -54,6 +54,23 @@ public static class PlatformServices
     }
 
     /// <summary>Mounting disk images, ejecting drives, mapping and disconnecting network drives.</summary>
+    /// <summary>Format, Disk Cleanup, Optimize and BitLocker (Windows); GNOME Disks and the usage analyzer (Linux); Disk Utility (macOS).</summary>
+    public static IDriveTools CreateDriveTools() => CreateSystemTools() as IDriveTools ?? UnsupportedSystemTools.Instance;
+
+    /// <summary>Print (every platform with a print system) and Pin to Start (Windows).</summary>
+    public static IItemVerbs CreateItemVerbs() => CreateSystemTools() as IItemVerbs ?? UnsupportedSystemTools.Instance;
+
+    private static object CreateSystemTools()
+    {
+        if (OperatingSystem.IsWindows())
+            return new SystemTools.WindowsSystemTools();
+        if (OperatingSystem.IsLinux())
+            return new SystemTools.LinuxSystemTools();
+        if (OperatingSystem.IsMacOS())
+            return new SystemTools.MacSystemTools();
+        return UnsupportedSystemTools.Instance;
+    }
+
     public static IDriveService CreateDriveService()
     {
         if (OperatingSystem.IsWindows())
@@ -113,6 +130,10 @@ public static class PlatformServices
     /// <summary>Files other applications put on the clipboard: Explorer copies and Remote Desktop file copies on Windows.</summary>
     public static ISystemFileClipboard CreateFileClipboard()
         => OperatingSystem.IsWindows() ? new DataTransfer.WindowsFileClipboard() : new DataTransfer.UnsupportedFileClipboard();
+
+    /// <summary>The taskbar jump list (Windows: pinned and frequent folders); nothing elsewhere.</summary>
+    public static IJumpList CreateJumpList()
+        => OperatingSystem.IsWindows() ? new Shell.WindowsJumpList() : UnsupportedJumpList.Instance;
 
     /// <summary>The OS context menu shown under "Show more options" (Windows Explorer's classic menu; none elsewhere).</summary>
     public static IShellMenuProvider CreateShellMenus()
@@ -219,6 +240,18 @@ public static class PlatformServices
     /// <summary>Owner, ACL and permissions for the Properties window's Security tab.</summary>
     public static ISecurityInfoProvider CreateSecurityInfo(IFileOwnershipProvider ownership)
         => OperatingSystem.IsWindows() ? new WindowsSecurityInfoProvider() : new UnixSecurityInfoProvider(ownership);
+
+    /// <summary>Attribute editing, size on disk and "Unblock" for the Properties window.</summary>
+    public static IItemAttributeService CreateItemAttributes()
+    {
+        if (OperatingSystem.IsWindows())
+            return new WindowsItemAttributeService();
+        if (OperatingSystem.IsMacOS())
+            return new MacItemAttributeService();
+        if (OperatingSystem.IsLinux())
+            return new LinuxItemAttributeService();
+        return PortableItemAttributeService.Instance;
+    }
 
     /// <summary>Per-program compatibility layers (Windows only).</summary>
     public static IAppCompatibilityStore CreateAppCompatibility()

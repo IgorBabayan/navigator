@@ -38,7 +38,8 @@ public sealed class PaneServices(
     IQuickLookService quickLook,
     IAudioPreviewPlayer audioPlayer,
     ILoggerFactory loggerFactory,
-    ItemActionServices? itemActions = null)
+    ItemActionServices? itemActions = null,
+    FrequentFolders? frequentFolders = null)
 {
     public SettingsService Settings { get; } = settings;
 
@@ -109,6 +110,9 @@ public sealed class PaneServices(
     /// <summary>Image, font, disk image, drive and share actions of the item menus (unsupported everywhere when absent).</summary>
     public ItemActionServices ItemActions { get; } = itemActions ?? ItemActionServices.Unsupported;
 
+    /// <summary>Folders opened most often (Quick access, the jump list); in memory only when none is given (tests).</summary>
+    public FrequentFolders Frequent { get; } = frequentFolders ?? new FrequentFolders(null);
+
     private static DirectoryListingCache FollowSettings(DirectoryListingCache cache, SettingsService settings)
     {
         cache.Resize(settings.Current.Performance.DirectoryCacheEntries);
@@ -125,7 +129,8 @@ public sealed class PaneServices(
 }
 
 /// <summary>The platform services behind the item actions: desktop pictures, fonts, drives and sharing.</summary>
-public sealed class ItemActionServices(IDesktopBackgroundService backgrounds, IFontInstaller fonts, IDriveService drives, IShareService share)
+public sealed class ItemActionServices(IDesktopBackgroundService backgrounds, IFontInstaller fonts, IDriveService drives, IShareService share,
+    IDriveTools? driveTools = null, IItemVerbs? verbs = null)
 {
     /// <summary>No item actions (tests, unsupported platforms).</summary>
     public static ItemActionServices Unsupported { get; } = new(UnsupportedItemActions.Instance, UnsupportedItemActions.Instance, UnsupportedItemActions.Instance, UnsupportedItemActions.Instance);
@@ -137,6 +142,12 @@ public sealed class ItemActionServices(IDesktopBackgroundService backgrounds, IF
     public IDriveService Drives { get; } = drives;
 
     public IShareService Share { get; } = share;
+
+    /// <summary>Format, Disk Cleanup, Optimize, BitLocker: the system's own drive tools.</summary>
+    public IDriveTools DriveTools { get; } = driveTools ?? UnsupportedSystemTools.Instance;
+
+    /// <summary>Print and Pin to Start.</summary>
+    public IItemVerbs Verbs { get; } = verbs ?? UnsupportedSystemTools.Instance;
 }
 
 /// <summary>Bridges background operation questions (conflicts, errors) to modal dialogs on the UI thread.</summary>

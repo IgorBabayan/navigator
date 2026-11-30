@@ -9,6 +9,7 @@ public enum SortColumn
     DateCreated,
     Type,
     Size,
+    DateAccessed,
 }
 
 public enum SortDirection
@@ -57,6 +58,7 @@ public sealed class FileEntryComparer : IComparer<FileEntry>
             SortColumn.DateCreated => x.CreationTimeUtc.CompareTo(y.CreationTimeUtc),
             SortColumn.Type => CompareType(x, y),
             SortColumn.Size => x.Length.CompareTo(y.Length),
+            SortColumn.DateAccessed => x.LastAccessTimeUtc.CompareTo(y.LastAccessTimeUtc),
             _ => 0,
         };
 

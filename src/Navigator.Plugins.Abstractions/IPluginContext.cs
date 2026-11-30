@@ -54,6 +54,11 @@ public interface IPluginContext
 
     /// <summary>The plugin's settings in Settings → Plugins; one per plugin, a later call replaces it (plugin API 1.3).</summary>
     void SetSettingsPage(IPluginSettingsPage page);
+
+    /// <summary>Native previews in the preview pane (plugin API 1.5). Hosts before 1.5 ignore it.</summary>
+    void AddPreviewProvider(IPreviewProvider provider)
+    {
+    }
 }
 
 public sealed record VolumeDisplay(string Name, string? Detail, string IconKey, string? SystemIconKey);

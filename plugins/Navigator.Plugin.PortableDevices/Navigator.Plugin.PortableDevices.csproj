@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Portable devices plugin (Windows): phones, cameras and players connected over MTP/PTP, browsed like folders through
+    Windows Portable Devices (WPD) — the same API File Explorer uses — at mtp://{device}/{storage}/{folders}. Devices
+    appear in the sidebar as they are plugged in (device-interface notifications, no polling). Raw COM vtables, base
+    class library only. Installed from the plugin shop; NOT part of the app build.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Navigator.Plugin.PortableDevices</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NavigatorPluginId>portable-devices</NavigatorPluginId>
+    <NavigatorPluginVersion>1.0.0</NavigatorPluginVersion>
+    <NavigatorPluginName>Phones and cameras</NavigatorPluginName>
+    <NavigatorPluginDescription>Browse phones, cameras and media players connected by USB (MTP/PTP): copy photos off, copy files on, make folders, rename and delete.</NavigatorPluginDescription>
+    <NavigatorPluginAuthor>Navigator</NavigatorPluginAuthor>
+    <NavigatorPluginEntryType>Navigator.Plugin.PortableDevices.PortableDevicesPlugin</NavigatorPluginEntryType>
+    <NavigatorPluginIconKey>Cellphone</NavigatorPluginIconKey>
+    <NavigatorPluginPlatforms>windows</NavigatorPluginPlatforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host provides the contract (and Navigator.Core) at run time: never copied into the package. -->
+    <ProjectReference Include="..\..\src\Navigator.Plugins.Abstractions\Navigator.Plugins.Abstractions.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Strings\*.json" LogicalName="Strings.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Navigator.UnitTests" />
+  </ItemGroup>
+</Project>

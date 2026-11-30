@@ -165,6 +165,12 @@ public sealed class SettingsStore
         settings.Performance.MaxBackgroundWorkers = Math.Clamp(settings.Performance.MaxBackgroundWorkers, 1, Environment.ProcessorCount);
         settings.Updates.CheckIntervalHours = Math.Clamp(settings.Updates.CheckIntervalHours, 0, 24 * 30);
         settings.FilesAndFolders.FolderViews ??= [];
+        settings.FilesAndFolders.FolderTemplates ??= [];
+        foreach (var key in settings.FilesAndFolders.FolderTemplates.Where(pair => pair.Value is null || string.IsNullOrWhiteSpace(pair.Key)
+                     || !Enum.IsDefined(pair.Value.Template)).Select(pair => pair.Key).ToList())
+            settings.FilesAndFolders.FolderTemplates.Remove(key);
+        if (settings.FilesAndFolders.FolderTemplates.Count > FolderTemplates.MaxEntries)
+            settings.FilesAndFolders.FolderTemplates.Clear();
         if (!Enum.IsDefined(settings.FilesAndFolders.QuickLook))
             settings.FilesAndFolders.QuickLook = Platform.QuickLookProvider.Automatic;
         settings.FilesAndFolders.Columns ??= new FilesAndFoldersSettings().Columns;
@@ -177,6 +183,16 @@ public sealed class SettingsStore
             pluginColumns.RemoveRange(FilesAndFoldersSettings.MaxPluginColumns, pluginColumns.Count - FilesAndFoldersSettings.MaxPluginColumns);
         foreach (var column in pluginColumns)
             column.Width = ColumnWidths.Clamp(column.Width, ColumnWidths.PluginDefault);
+        settings.Search.Saved ??= [];
+        settings.Search.Saved.RemoveAll(saved => saved is null || string.IsNullOrWhiteSpace(saved.Root) || string.IsNullOrWhiteSpace(saved.Query));
+        foreach (var saved in settings.Search.Saved)
+        {
+            if (string.IsNullOrWhiteSpace(saved.Name))
+                saved.Name = saved.Query;
+        }
+
+        if (settings.Search.Saved.Count > SearchSettings.MaxSaved)
+            settings.Search.Saved.RemoveRange(SearchSettings.MaxSaved, settings.Search.Saved.Count - SearchSettings.MaxSaved);
         settings.Search.History ??= [];
         if (settings.Search.History.Count > 50)
             settings.Search.History.RemoveRange(50, settings.Search.History.Count - 50);

@@ -10,8 +10,11 @@ public static class ColumnOrder
 {
     public const string NameColumn = "name";
 
-    /// <summary>Every details column, in the default order.</summary>
-    public static IReadOnlyList<string> Known { get; } = ["name", "modified", "type", "size", "created", "tags"];
+    /// <summary>Every details column, in the default order (the ones after "tags" are hidden until chosen).</summary>
+    public static IReadOnlyList<string> Known { get; } = ["name", "modified", "type", "size", "created", "tags", "accessed", "attributes", "dimensions", "length", "authors"];
+
+    /// <summary>Columns whose values are read from inside the file (pictures, media, documents) for visible rows only.</summary>
+    public static IReadOnlyList<string> FileProperties { get; } = ["dimensions", "length", "authors"];
 
     public static IReadOnlyList<string> Normalize(IEnumerable<string?>? stored)
     {

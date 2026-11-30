@@ -29,7 +29,44 @@ public sealed class DriveActions(PaneServices services)
             commands.Add(new(services.Localizer["Command.Eject"], "Eject", false, new AsyncRelayCommand(() => EjectAsync(volume))));
         if (Drives.CanDisconnect(volume))
             commands.Add(new(services.Localizer["Command.DisconnectNetworkDrive"], "LanDisconnect", true, new AsyncRelayCommand(() => DisconnectAsync(volume))));
+        commands.AddRange(ToolCommandsFor(volume));
         return commands;
+    }
+
+    /// <summary>Format, Disk Cleanup, Optimize, BitLocker: whichever the system offers for this drive.</summary>
+    public IReadOnlyList<Shell.SidebarCommandViewModel> ToolCommandsFor(VolumeInfo volume)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+        var tools = services.ItemActions.DriveTools.GetTools(volume);
+        if (tools.Count == 0)
+            return [];
+        var commands = new List<Shell.SidebarCommandViewModel>(tools.Count);
+        foreach (var tool in tools)
+        {
+            var (key, icon) = ToolText(tool);
+            commands.Add(new(services.Localizer[key], icon, tool == DriveTool.Format, new AsyncRelayCommand(() => RunToolAsync(volume, tool))));
+        }
+
+        return commands;
+    }
+
+    /// <summary>Menu text and icon of a tool. Linux "clean up" is the Disk Usage Analyzer, so it is named for what it shows.</summary>
+    internal static (string Key, string Icon) ToolText(DriveTool tool) => tool switch
+    {
+        DriveTool.Format => ("Command.FormatDrive", "Eraser"),
+        DriveTool.CleanUp => (OperatingSystem.IsWindows() ? "Command.DiskCleanup" : "Command.DiskUsage", "Broom"),
+        DriveTool.Optimize => ("Command.OptimizeDrive", "Speedometer"),
+        _ => ("Command.BitLocker", "ShieldLock"),
+    };
+
+    /// <summary>Opens the tool; a tool that cannot start is explained.</summary>
+    public async Task RunToolAsync(VolumeInfo volume, DriveTool tool)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+        if (await services.ItemActions.DriveTools.RunAsync(volume, tool, services.Windows.ActiveWindowHandle).ConfigureAwait(true))
+            return;
+        var text = services.Localizer;
+        await services.Dialogs.ShowMessageAsync(text[ToolText(tool).Key], text.Format("Error.DriveToolFailed", DisplayName(volume))).ConfigureAwait(true);
     }
 
     /// <summary>Ejects, then confirms or explains; true when the drive is gone.</summary>

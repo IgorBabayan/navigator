@@ -52,6 +52,9 @@ public enum FolderLayout
     LargeIcons,
     ExtraLargeIcons,
     Columns,
+
+    /// <summary>Explorer's "Content": one item per row with a large icon, the type and in-file details, date and size.</summary>
+    Content,
 }
 
 public enum UpdateChannel
@@ -188,6 +191,9 @@ public sealed class GeneralSettings
 
     public bool ShowHomeRecentFiles { get; set; } = true;
 
+    /// <summary>Quick access (Home) and the taskbar jump list also list the folders opened most often. Off stops recording visits.</summary>
+    public bool ShowFrequentFolders { get; set; } = true;
+
     public bool ShowOpenInNewWindowInContextMenu { get; set; } = true;
 
     public bool ShowCopyPathInContextMenu { get; set; } = true;
@@ -236,6 +242,15 @@ public sealed class SidebarSettings
 
     public bool ShowTrash { get; set; } = true;
 
+    /// <summary>Gallery: every picture and video of the Pictures folders in one view, newest first.</summary>
+    public bool ShowGallery { get; set; } = true;
+
+    /// <summary>The Libraries group (Windows): Documents, Music, Pictures, Videos and libraries the user made.</summary>
+    public bool ShowLibraries { get; set; } = true;
+
+    /// <summary>The Drives tree follows the active pane, expanding down to its folder ("Expand to open folder").</summary>
+    public bool ExpandTreeToCurrentFolder { get; set; }
+
     /// <summary>User pinned folders in display order. Null on first run means "use the platform defaults".</summary>
     public List<string>? PinnedFolders { get; set; }
 
@@ -272,6 +287,21 @@ public sealed class FilesAndFoldersSettings
 
     public bool DoubleClickEmptyAreaGoesUp { get; set; } = true;
 
+    /// <summary>Folder Options → "Hide empty drives": card readers and disc drives without media are left out.</summary>
+    public bool HideEmptyDrives { get; set; } = true;
+
+    /// <summary>Folder Options → names of encrypted files in green and of compressed (NTFS) files in blue.</summary>
+    public bool ShowEncryptedOrCompressedInColor { get; set; }
+
+    /// <summary>Folder Options → "Display the full path in the title bar" (the window title the taskbar shows).</summary>
+    public bool ShowFullPathInTitleBar { get; set; }
+
+    /// <summary>Double-clicking a ZIP archive browses it like a folder (read-only) instead of opening it in another app.</summary>
+    public bool OpenZipAsFolder { get; set; } = true;
+
+    /// <summary>Spring-loaded folders: resting a dragged item on a folder opens it (and expands it in the folder tree).</summary>
+    public bool OpenFoldersOnDragHover { get; set; } = true;
+
     public bool CalculateFolderSizes { get; set; }
 
     public bool ConfirmDelete { get; set; } = true;
@@ -294,6 +324,9 @@ public sealed class FilesAndFoldersSettings
     /// <summary>Per-folder layout/sort preferences keyed by folder path. Bounded by <see cref="FolderViewPreferences"/>.</summary>
     public Dictionary<string, FolderViewPreference> FolderViews { get; set; } = [];
 
+    /// <summary>"Optimize this folder for" (Properties → Customize), by folder path.</summary>
+    public Dictionary<string, FolderTemplateSetting> FolderTemplates { get; set; } = [];
+
     public List<ColumnSetting> Columns { get; set; } =
     [
         new() { Id = "name", Width = 320, IsVisible = true },
@@ -302,6 +335,11 @@ public sealed class FilesAndFoldersSettings
         new() { Id = "size", Width = 100, IsVisible = true },
         new() { Id = "created", Width = 170, IsVisible = false },
         new() { Id = "tags", Width = 120, IsVisible = true },
+        new() { Id = "accessed", Width = 170, IsVisible = false },
+        new() { Id = "attributes", Width = 90, IsVisible = false },
+        new() { Id = "dimensions", Width = 110, IsVisible = false },
+        new() { Id = "length", Width = 90, IsVisible = false },
+        new() { Id = "authors", Width = 160, IsVisible = false },
     ];
 
     /// <summary>
@@ -355,6 +393,21 @@ public sealed class SearchSettings
     public bool KeepHistory { get; set; } = true;
 
     public List<string> History { get; set; } = [];
+
+    /// <summary>Searches kept in the sidebar ("Saved searches"), in the order they were saved. At most <see cref="MaxSaved"/>.</summary>
+    public List<SavedSearch> Saved { get; set; } = [];
+
+    public const int MaxSaved = 50;
+}
+
+/// <summary>A search the user saved: its query (words and filters) run again in <see cref="Root"/> when opened.</summary>
+public sealed class SavedSearch
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string Root { get; set; } = string.Empty;
+
+    public string Query { get; set; } = string.Empty;
 }
 
 public sealed class PerformanceSettings

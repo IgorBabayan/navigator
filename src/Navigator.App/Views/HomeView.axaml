@@ -24,7 +24,9 @@
                 <Button.ContextMenu>
                   <ContextMenu>
                     <MenuItem c:MenuIcon.Kind="TabPlus" Header="{c:Tr Command.OpenInNewTab}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).OpenInNewTabCommand}" CommandParameter="{Binding Path}" />
-                    <MenuItem c:MenuIcon.Kind="Unpin" Header="{c:Tr Command.UnpinFromSidebar}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).UnpinCommand}" CommandParameter="{Binding Path}" />
+                    <MenuItem c:MenuIcon.Kind="Unpin" Header="{c:Tr Command.UnpinFromSidebar}" IsVisible="{Binding IsPinned}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).UnpinCommand}" CommandParameter="{Binding Path}" />
+                    <MenuItem c:MenuIcon.Kind="Pin" Header="{c:Tr Command.PinToSidebar}" IsVisible="{Binding IsFrequent}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).PinCommand}" CommandParameter="{Binding Path}" />
+                    <MenuItem c:MenuIcon.Kind="Close" Header="{c:Tr Command.RemoveFromQuickAccess}" IsVisible="{Binding IsFrequent}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).RemoveFrequentCommand}" CommandParameter="{Binding}" />
                   </ContextMenu>
                 </Button.ContextMenu>
                 <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -52,7 +54,7 @@
                       Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).OpenCommand}" CommandParameter="{Binding Volume.RootPath}"
                       c:Motion.Enter="True">
                 <Button.ContextMenu>
-                  <ContextMenu>
+                  <ContextMenu Opening="OnDriveMenuOpening">
                     <MenuItem c:MenuIcon.Kind="TabPlus" Header="{c:Tr Command.OpenInNewTab}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).OpenInNewTabCommand}" CommandParameter="{Binding Volume.RootPath}" />
                     <Separator IsVisible="{Binding HasDriveActions}" />
                     <MenuItem c:MenuIcon.Kind="Eject" Header="{c:Tr Command.Eject}" IsVisible="{Binding CanEject}" Command="{Binding $parent[UserControl].((panes:HomeViewModel)DataContext).EjectCommand}" CommandParameter="{Binding}" />

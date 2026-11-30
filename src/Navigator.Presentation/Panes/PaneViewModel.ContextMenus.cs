@@ -82,12 +82,16 @@ public sealed partial class PaneViewModel
         CreateArchive = CreateArchiveCommand,
         CompressToSevenZip = CompressToSevenZipCommand,
         NewShortcut = NewShortcutCommand,
+        PasteShortcut = PasteShortcutCommand,
+        SaveSearch = SaveSearchCommand,
         RotateLeft = RotateLeftCommand,
         RotateRight = RotateRightCommand,
         SetAsWallpaper = SetAsWallpaperCommand,
         SetAsLockScreen = SetAsLockScreenCommand,
         InstallFont = InstallFontCommand,
         MountImage = MountImageCommand,
+        Print = PrintCommand,
+        PinToStart = PinToStartCommand,
     };
 
     private MenuScope CurrentScope => _location.Kind switch
@@ -95,6 +99,8 @@ public sealed partial class PaneViewModel
         LocationKind.Folder => MenuScope.Folder,
         LocationKind.Search => MenuScope.Search,
         LocationKind.Tag => MenuScope.Tag,
+        // Libraries and Gallery list real items from several folders, as search results do.
+        LocationKind.Library or LocationKind.Gallery => MenuScope.Search,
         LocationKind.Trash => MenuScope.Trash,
         LocationKind.Remote => MenuScope.Remote,
         _ => MenuScope.Home,

@@ -45,6 +45,12 @@
     <Setter Property="FontSize" Value="{DynamicResource Font.Caption}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
   </Style>
+  <Style Selector="TextBlock.itemName.encrypted">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Encrypted}" />
+  </Style>
+  <Style Selector="TextBlock.itemName.compressed">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Compressed}" />
+  </Style>
   <Style Selector="TextBlock.secondary">
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
   </Style>

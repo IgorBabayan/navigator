@@ -57,6 +57,19 @@ public sealed class IntegrationPluginTests
     }
 
     [TestMethod]
+    public void Host_PublishesPreviewProviders_AndWithdrawsThemWithThePlugin()
+    {
+        using var temp = new TempDirectory();
+        IPluginContext? captured = null;
+        using var host = new PluginHost(temp.Combine("plugins"), new HostServices(), [Built("acme", new CallbackPlugin(c => captured = c))]);
+        Assert.AreEqual(0, host.PreviewProviders.Count);
+
+        var provider = new WindowsPluginTests.FakePreviews(".msg");
+        captured!.AddPreviewProvider(provider);
+        Assert.AreSame(provider, host.PreviewProviders.Single());
+    }
+
+    [TestMethod]
     public void Manifest_Platforms_AreValidatedAndCopiedIntoTheCatalog()
     {
         var json = """{"id":"wsl","name":"WSL","version":"1.0.0","apiVersion":"1.3","assembly":"A.dll","entryType":"A.B","platforms":["windows"]}"""u8;
@@ -91,6 +104,9 @@ public sealed class IntegrationPluginTests
         Assert.AreEqual("windows", Platforms("Navigator.Plugin.WindowsSearch"));
         Assert.AreEqual("windows", Platforms("Navigator.Plugin.ModernMenu"));
         Assert.AreEqual("windows;linux", Platforms("Navigator.Plugin.DefaultFileManager"));
+        Assert.AreEqual("windows", Platforms("Navigator.Plugin.PortableDevices"));
+        Assert.AreEqual("windows", Platforms("Navigator.Plugin.Ratings"));
+        Assert.AreEqual("windows", Platforms("Navigator.Plugin.PreviewHandlers"));
         Assert.AreEqual(string.Empty, Platforms("Navigator.Plugin.Git"));
         Assert.AreEqual(string.Empty, Platforms("Navigator.Plugin.CloudSync"));
     }
@@ -542,7 +558,7 @@ public sealed class IntegrationPluginTests
     public void WindowsSearchSql_PatternsContentsAndOneFolder()
     {
         var sql = SearchSql.Build(new PluginSearchRequest(@"D:\Docs", string.Empty, "budget \"2025\"", Recursive: false, IncludeHidden: true, MaxResults: 10), 10);
-        Assert.AreEqual("SELECT TOP 10 " + SearchSql.Columns + " FROM SystemIndex WHERE DIRECTORY='file:D:/Docs/' AND CONTAINS(*, '\"budget 2025*\"')", sql);
+        Assert.AreEqual("SELECT TOP 10 " + SearchSql.Columns + " FROM SystemIndex WHERE DIRECTORY='file:D:/Docs/' AND CONTAINS(*, '\"budget*\" AND \"2025*\"')", sql);
         Assert.AreEqual("%.txt", SearchSql.LikePattern("*.txt"));
         Assert.AreEqual("a_[_]b%", SearchSql.LikePattern("a?_b*"));
         Assert.AreEqual("%50[%] off%", SearchSql.LikePattern("50% off"));

@@ -8,6 +8,8 @@ namespace Navigator.Platform;
 /// Change detection is event-based where the OS offers it cheaply (mount folders via file system notifications);
 /// otherwise a tiny, fast check runs every few seconds only while someone is subscribed
 /// (GetLogicalDrives bitmask on Windows, /proc/self/mounts on Linux — neither touches a disk).
+/// On Linux, phones and cameras the desktop mounted over MTP/PTP (gvfs) are listed as <see cref="VolumeKind.Device"/>:
+/// they live as folders of one gvfs mount, so they come from that folder's listing, not from the mount table.
 /// </summary>
 public sealed class VolumeProvider : IVolumeProvider, IDisposable
 {
@@ -111,7 +113,33 @@ public sealed class VolumeProvider : IVolumeProvider, IDisposable
             result.Add(new VolumeInfo(PathUtil.TrimTrailingSeparator(root), label, kind, format, total, free, ready));
         }
 
+        if (OperatingSystem.IsLinux())
+            AddPortableDevices(result, GvfsRoot);
         return result;
+    }
+
+    private static string? GvfsRoot => PortableDevices.GvfsRoot(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"));
+
+    /// <summary>
+    /// MTP phones and PTP cameras: folder names only (the device is never touched, so a locked phone cannot stall the
+    /// listing). Their capacity is per storage inside the device, so none is reported.
+    /// </summary>
+    internal static void AddPortableDevices(List<VolumeInfo> result, string? gvfsRoot)
+    {
+        if (gvfsRoot is null || !Directory.Exists(gvfsRoot))
+            return;
+        try
+        {
+            foreach (var folder in Directory.EnumerateDirectories(gvfsRoot))
+            {
+                if (PortableDevices.TryParseGvfsName(Path.GetFileName(folder), out var label))
+                    result.Add(new VolumeInfo(folder, label, VolumeKind.Device, "mtp", 0, 0, true));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // gvfsd-fuse not running or not reachable: no devices.
+        }
     }
 
     internal static bool ShouldShow(string root, DriveType type, string format)
@@ -227,8 +255,23 @@ public sealed class VolumeProvider : IVolumeProvider, IDisposable
             if (OperatingSystem.IsWindows())
                 return string.Join('|', Environment.GetLogicalDrives());
             if (OperatingSystem.IsLinux() && File.Exists("/proc/self/mounts"))
-                return File.ReadAllText("/proc/self/mounts");
+                return File.ReadAllText("/proc/self/mounts") + DeviceFingerprint();
             return string.Join('|', DriveInfo.GetDrives().Select(d => d.Name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>Plugging a phone in adds a folder to the gvfs mount, not a line to the mount table.</summary>
+    private static string DeviceFingerprint()
+    {
+        if (GvfsRoot is not { } root || !Directory.Exists(root))
+            return string.Empty;
+        try
+        {
+            return string.Join('|', Directory.EnumerateDirectories(root));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

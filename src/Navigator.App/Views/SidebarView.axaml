@@ -3,6 +3,7 @@
              xmlns:c="using:Navigator.App.Controls"
              xmlns:v="using:Navigator.App.Views"
              xmlns:vm="using:Navigator.Presentation.Shell"
+             xmlns:nav="using:Navigator.Core.Navigation"
              x:Class="Navigator.App.Views.SidebarView"
              x:DataType="vm:SidebarViewModel">
   <UserControl.DataTemplates>
@@ -30,6 +31,32 @@
           </Panel>
           <!-- Name only: drive usage lives in the tooltip and on Home (no per-item progress bar in the sidebar). -->
           <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+    </DataTemplate>
+
+    <!-- Drives tree row (a drive or a folder below it): flat list indented by depth; the arrow expands, a click opens,
+         a double-click expands too. Drive rows add their actions (Eject, Disconnect) when the menu opens. -->
+    <DataTemplate x:DataType="nav:FolderTreeNode">
+      <Border Classes="hoverable" Classes.selected="{Binding IsSelected}" Height="30" Margin="0,1"
+              ToolTip.Tip="{Binding ToolTip}" PointerPressed="OnTreeNodePressed" PointerReleased="OnTreeNodeReleased" DoubleTapped="OnTreeNodeDoubleTapped">
+        <Border.ContextMenu>
+          <ContextMenu IsEnabled="{Binding !IsMore}" Opening="OnTreeNodeMenuOpening">
+            <MenuItem c:MenuIcon.Kind="TabPlus" Header="{c:Tr Command.OpenInNewTab}" Command="{Binding $parent[v:SidebarView].Model.OpenTreeNodeInNewTabCommand}" CommandParameter="{Binding}" />
+            <MenuItem c:MenuIcon.Kind="Window" Header="{c:Tr Command.OpenInNewWindow}" Command="{Binding $parent[v:SidebarView].Model.OpenTreeNodeInNewWindowCommand}" CommandParameter="{Binding}" />
+          </ContextMenu>
+        </Border.ContextMenu>
+        <Grid ColumnDefinitions="Auto,Auto,Auto,*" Margin="{StaticResource Space.SidebarItem}">
+          <Border Classes="pill" Margin="-12,0,0,0" />
+          <Border Width="{Binding Indent}" />
+          <Panel Grid.Column="1" Width="18" Height="18" VerticalAlignment="Center">
+            <Button Classes="subtle icon" Width="18" Height="18" Padding="0" Focusable="False" IsVisible="{Binding ShowsExpander}"
+                    Command="{Binding $parent[v:SidebarView].Model.ToggleTreeNodeCommand}" CommandParameter="{Binding}">
+              <c:IconView Kind="{Binding IsExpanded, Converter={x:Static v:ExpandGlyphConverter.Instance}}" Width="10" Height="10" Opacity="0.7" />
+            </Button>
+          </Panel>
+          <c:IconView Grid.Column="2" Kind="{Binding IconKey}" SystemIcon="{Binding SystemIconKey}" Width="16" Height="16" Margin="4,0,8,0" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.secondary="{Binding IsMore}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         </Grid>
       </Border>
     </DataTemplate>
@@ -65,7 +92,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </Grid>
-              <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding IsExpanded}" />
+              <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding IsExpanded}" />
             </StackPanel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>

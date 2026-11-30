@@ -37,6 +37,40 @@
               </ItemsControl>
             </Border>
 
+            <!-- Downloaded from the Internet: Explorer's security note with "Unblock". -->
+            <Border Classes="card" IsVisible="{Binding IsBlocked}">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="caption" Text="{c:Tr Properties.Security}" />
+                <TextBlock Text="{c:Tr Properties.BlockedMessage}" TextWrapping="Wrap" />
+                <SelectableTextBlock Classes="caption" Text="{Binding DownloadSource}" IsVisible="{Binding HasDownloadSource}" TextWrapping="Wrap" />
+                <Button Content="{c:Tr Properties.Unblock}" Command="{Binding UnblockCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="caption" Text="{Binding UnblockMessage}" IsVisible="{Binding HasUnblockMessage}" TextWrapping="Wrap" />
+
+            <!-- Attributes: applied at once; several items show a mixed box where they differ. -->
+            <Panel DataContext="{Binding Attributes}" IsVisible="{Binding $parent[Window].((d:PropertiesViewModel)DataContext).Attributes, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Border Classes="card" x:DataType="d:AttributesViewModel" IsVisible="{Binding HasAny}">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="caption" Text="{c:Tr Property.Attributes}" />
+                  <StackPanel Orientation="Horizontal" Spacing="16">
+                    <CheckBox Content="{c:Tr Attribute.ReadOnly}" IsChecked="{Binding IsReadOnly}" IsVisible="{Binding CanReadOnly}" IsEnabled="{Binding !IsBusy}" />
+                    <CheckBox Content="{c:Tr Attribute.Hidden}" IsChecked="{Binding IsHidden}" IsVisible="{Binding CanHidden}" IsEnabled="{Binding !IsBusy}" />
+                  </StackPanel>
+                  <Expander Header="{c:Tr Attributes.Advanced}" IsVisible="{Binding HasAdvanced}" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="6">
+                      <CheckBox Content="{c:Tr Attributes.ArchiveReady}" IsChecked="{Binding IsArchive}" IsVisible="{Binding CanArchive}" IsEnabled="{Binding !IsBusy}" />
+                      <CheckBox Content="{c:Tr Attributes.AllowIndexing}" IsChecked="{Binding IsIndexed}" IsVisible="{Binding CanIndexed}" IsEnabled="{Binding !IsBusy}" />
+                      <CheckBox Content="{c:Tr Attributes.Compress}" IsChecked="{Binding IsCompressed}" IsVisible="{Binding CanCompress}" IsEnabled="{Binding !IsBusy}" />
+                      <CheckBox Content="{c:Tr Attributes.Encrypt}" IsChecked="{Binding IsEncrypted}" IsVisible="{Binding CanEncrypt}" IsEnabled="{Binding !IsBusy}" />
+                    </StackPanel>
+                  </Expander>
+                  <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+                  <TextBlock Classes="caption" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </Panel>
+
             <StackPanel IsVisible="{Binding IsSingleFile}" Spacing="8">
               <TextBlock Classes="section" Text="{c:Tr Properties.Hashes}" />
               <Border Classes="card">
@@ -297,6 +331,44 @@
         <ScrollViewer x:DataType="d:DetailsTabViewModel">
           <StackPanel Margin="8,12" Spacing="12">
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            <!-- Editable document properties and "Remove properties and personal information". -->
+            <!-- IsVisible is read from the tab: on this Panel itself, bindings already see the editor (its DataContext). -->
+            <Panel DataContext="{Binding Editor}" IsVisible="{Binding $parent[ScrollViewer].((d:DetailsTabViewModel)DataContext).HasEditor}">
+              <StackPanel x:DataType="d:DocumentPropertiesViewModel" Spacing="8">
+                <StackPanel Spacing="8" IsVisible="{Binding CanEdit}">
+                  <TextBlock Classes="section" Text="{c:Tr DocumentProperties.Description}" />
+                  <Border Classes="card">
+                    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                      <TextBlock Classes="caption" Text="{c:Tr Property.Title}" VerticalAlignment="Center" />
+                      <TextBox Margin="0,3" Grid.Column="1" Text="{Binding Title}" IsEnabled="{Binding !IsBusy}" />
+                      <TextBlock Grid.Row="1" Classes="caption" Text="{c:Tr DocumentProperties.Subject}" VerticalAlignment="Center" />
+                      <TextBox Margin="0,3" Grid.Row="1" Grid.Column="1" Text="{Binding Subject}" IsEnabled="{Binding !IsBusy}" />
+                      <TextBlock Grid.Row="2" Classes="caption" Text="{c:Tr Column.Authors}" VerticalAlignment="Center" />
+                      <TextBox Margin="0,3" Grid.Row="2" Grid.Column="1" Text="{Binding Authors}" IsEnabled="{Binding !IsBusy}" />
+                      <TextBlock Grid.Row="3" Classes="caption" Text="{c:Tr Column.Tags}" VerticalAlignment="Center" />
+                      <TextBox Margin="0,3" Grid.Row="3" Grid.Column="1" Text="{Binding Tags}" IsEnabled="{Binding !IsBusy}" />
+                      <TextBlock Grid.Row="4" Classes="caption" Text="{c:Tr DocumentProperties.Comments}" VerticalAlignment="Top" Margin="0,6,0,0" />
+                      <TextBox Margin="0,3" Grid.Row="4" Grid.Column="1" Text="{Binding Comments}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" IsEnabled="{Binding !IsBusy}" />
+                      <TextBlock Grid.Row="5" Classes="caption" Text="{c:Tr DocumentProperties.Category}" VerticalAlignment="Center" />
+                      <TextBox Margin="0,3" Grid.Row="5" Grid.Column="1" Text="{Binding Category}" IsEnabled="{Binding !IsBusy}" />
+                      <Button Margin="0,6,0,0" Grid.Row="6" Grid.Column="1" Classes="accent" HorizontalAlignment="Right" MinWidth="96" Content="{c:Tr DocumentProperties.Save}" Command="{Binding SaveCommand}" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+                <Border Classes="card" IsVisible="{Binding CanRemove}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="caption" Text="{c:Tr DocumentProperties.RemoveTitle}" />
+                    <TextBlock Text="{c:Tr DocumentProperties.RemoveDescription}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Content="{c:Tr DocumentProperties.RemoveToCopy}" Command="{Binding RemoveToCopyCommand}" />
+                      <Button Content="{c:Tr DocumentProperties.RemoveFromFile}" Command="{Binding RemoveFromFileCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+                <TextBlock Classes="caption" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Panel>
             <ItemsControl ItemsSource="{Binding Sections}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="d:DetailSection">
@@ -359,9 +431,27 @@
       </TabItem>
 
       <!-- ── Customize (folders) ──────────────────────────── -->
-      <TabItem Header="{c:Tr Properties.Customize}" Tag="customize" IsVisible="{Binding HasFolderIcon}">
-        <Panel DataContext="{Binding FolderIcon}">
-        <ScrollViewer x:DataType="d:FolderIconTabViewModel">
+      <TabItem Header="{c:Tr Properties.Customize}" Tag="customize" IsVisible="{Binding HasCustomize}">
+        <ScrollViewer>
+        <StackPanel>
+        <!-- "Optimize this folder for" -->
+        <Panel DataContext="{Binding FolderTemplate}" IsVisible="{Binding $parent[ScrollViewer].((d:PropertiesViewModel)DataContext).HasFolderTemplate}">
+          <StackPanel x:DataType="d:FolderTemplateViewModel" Margin="8,12,8,0" Spacing="12">
+            <TextBlock Classes="section" Text="{c:Tr FolderTemplate.Title}" />
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="140,*">
+                  <TextBlock Classes="caption" Text="{c:Tr FolderTemplate.OptimizeFor}" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MinWidth="200" />
+                </Grid>
+                <CheckBox Content="{c:Tr FolderTemplate.IncludeSubfolders}" IsChecked="{Binding IncludeSubfolders}" />
+                <TextBlock Classes="caption" Text="{c:Tr FolderTemplate.Hint}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Panel>
+        <Panel DataContext="{Binding FolderIcon}" IsVisible="{Binding $parent[ScrollViewer].((d:PropertiesViewModel)DataContext).HasFolderIcon}">
+        <StackPanel x:DataType="d:FolderIconTabViewModel">
           <StackPanel Margin="8,12" Spacing="12">
             <TextBlock Classes="section" Text="{c:Tr FolderIcon.Title}" />
             <Border Classes="card">
@@ -384,8 +474,10 @@
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
             <TextBlock Classes="caption" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
           </StackPanel>
-        </ScrollViewer>
+        </StackPanel>
         </Panel>
+        </StackPanel>
+        </ScrollViewer>
       </TabItem>
     </TabControl>
   </DockPanel>

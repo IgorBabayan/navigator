@@ -54,6 +54,9 @@ public enum VolumeKind
     Optical,
     Ram,
     Unknown,
+
+    /// <summary>A phone, tablet, camera or player attached over MTP/PTP (Linux: mounted by gvfs).</summary>
+    Device,
 }
 
 public sealed record VolumeInfo(
@@ -66,6 +69,20 @@ public sealed record VolumeInfo(
     bool IsReady)
 {
     public double UsedFraction => TotalBytes > 0 ? Math.Clamp(1 - ((double)FreeBytes / TotalBytes), 0, 1) : 0;
+}
+
+/// <summary>Which volumes are listed (sidebar, Home).</summary>
+public static class VolumeFilter
+{
+    /// <summary>
+    /// "Hide empty drives": a removable or optical drive with no media (a card reader without a card, an empty DVD
+    /// drive) is left out. Disconnected network drives and fixed disks always stay, as in Explorer.
+    /// </summary>
+    public static bool IsShown(VolumeInfo volume, bool hideEmptyDrives)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+        return !hideEmptyDrives || volume.IsReady || volume.Kind is not (VolumeKind.Removable or VolumeKind.Optical);
+    }
 }
 
 public interface IVolumeProvider

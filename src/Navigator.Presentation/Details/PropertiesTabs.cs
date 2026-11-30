@@ -542,11 +542,21 @@ public sealed class DetailsTabViewModel : LazyTabViewModel
     private readonly CancellationToken _lifetime;
     private IReadOnlyList<DetailSection> _sections = [];
 
-    public DetailsTabViewModel(string path, Localizer localizer, CancellationToken lifetime)
+    /// <param name="path">The file described.</param>
+    /// <param name="localizer">Texts.</param>
+    /// <param name="lifetime">Ends when the window closes.</param>
+    /// <param name="confirm">Asks before properties are removed from the file itself; null leaves that out (a copy is still offered).</param>
+    public DetailsTabViewModel(string path, Localizer localizer, CancellationToken lifetime, Func<Services.ConfirmRequest, Task<Services.ConfirmResponse>>? confirm = null)
     {
         _path = path;
         _localizer = localizer;
         _lifetime = lifetime;
+        var editor = new DocumentPropertiesViewModel(path, localizer, confirm, lifetime);
+        if (editor.HasAnything)
+        {
+            Editor = editor;
+            editor.FileChanged += (_, _) => _ = RereadAsync();
+        }
     }
 
     public IReadOnlyList<DetailSection> Sections
@@ -555,8 +565,29 @@ public sealed class DetailsTabViewModel : LazyTabViewModel
         private set => SetProperty(ref _sections, value);
     }
 
+    /// <summary>Editable document properties and "Remove properties"; null for files that have none Navigator can change.</summary>
+    public DocumentPropertiesViewModel? Editor { get; }
+
+    public bool HasEditor => Editor is not null;
+
     protected override async Task LoadAsync()
-        => Sections = await Task.Run(() => FileDetails.Read(_path, _localizer, _lifetime), _lifetime).ConfigureAwait(true);
+    {
+        var editing = Editor?.LoadAsync() ?? Task.CompletedTask;
+        Sections = await Task.Run(() => FileDetails.Read(_path, _localizer, _lifetime), _lifetime).ConfigureAwait(true);
+        await editing.ConfigureAwait(true);
+    }
+
+    /// <summary>The file was changed from this tab: its sections are read again.</summary>
+    private async Task RereadAsync()
+    {
+        try
+        {
+            Sections = await Task.Run(() => FileDetails.Read(_path, _localizer, _lifetime), _lifetime).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
 }
 
 /// <summary>Shortcut tab of .lnk files ("Web document" for .url files): target, arguments, start folder, key, window, comment.</summary>

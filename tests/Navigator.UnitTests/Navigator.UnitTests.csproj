@@ -22,6 +22,9 @@
     <ProjectReference Include="..\..\plugins\Navigator.Plugin.Git\Navigator.Plugin.Git.csproj" />
     <ProjectReference Include="..\..\plugins\Navigator.Plugin.CloudSync\Navigator.Plugin.CloudSync.csproj" />
     <ProjectReference Include="..\..\plugins\Navigator.Plugin.Wsl\Navigator.Plugin.Wsl.csproj" />
+    <ProjectReference Include="..\..\plugins\Navigator.Plugin.PortableDevices\Navigator.Plugin.PortableDevices.csproj" />
+    <ProjectReference Include="..\..\plugins\Navigator.Plugin.Ratings\Navigator.Plugin.Ratings.csproj" />
+    <ProjectReference Include="..\..\plugins\Navigator.Plugin.PreviewHandlers\Navigator.Plugin.PreviewHandlers.csproj" />
     <ProjectReference Include="..\..\plugins\Navigator.Plugin.WindowsSearch\Navigator.Plugin.WindowsSearch.csproj" />
     <ProjectReference Include="..\..\plugins\Navigator.Plugin.ModernMenu\Navigator.Plugin.ModernMenu.csproj" />
     <ProjectReference Include="..\..\plugins\Navigator.Plugin.DefaultFileManager\Navigator.Plugin.DefaultFileManager.csproj" />

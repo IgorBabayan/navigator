@@ -30,6 +30,9 @@ public enum PreviewKind
 
 public sealed record PropertyRow(string Label, string Value);
 
+/// <summary>A file shown by a plugin's native preview (plugin API 1.5).</summary>
+public sealed record NativePreviewRequest(global::Navigator.Plugins.IPreviewProvider Provider, string Path);
+
 /// <summary>
 /// Preview of the active pane's selection, used by the preview pane and the Quick Look window: pictures, text and
 /// rendered Markdown, PDFs (first page + document information), videos (a frame + stream details), audio (album art,
@@ -76,6 +79,58 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
     public PreviewViewModel(PaneServices services)
         : this(services, PaneImageSize, DefaultDebounce)
     {
+        // Only the side pane hosts native previews; Quick Look draws its own (larger) picture.
+        AllowsNativePreviews = true;
+    }
+
+    /// <summary>Plugin previews (Windows preview handlers) may be shown here (plugin API 1.5).</summary>
+    public bool AllowsNativePreviews { get; init; }
+
+    /// <summary>The file a plugin shows in a native view instead of Navigator's own preview, or null.</summary>
+    public NativePreviewRequest? NativePreview
+    {
+        get => _nativePreview;
+        private set
+        {
+            if (SetProperty(ref _nativePreview, value))
+            {
+                OnPropertyChanged(nameof(HasNativePreview));
+                OnPropertyChanged(nameof(ShowsOwnPicture));
+            }
+        }
+    }
+
+    private NativePreviewRequest? _nativePreview;
+
+    public bool HasNativePreview => _nativePreview is not null;
+
+    /// <summary>The picture or type icon above the details (hidden while a native preview fills the pane).</summary>
+    public bool ShowsOwnPicture => _nativePreview is null;
+
+    /// <summary>
+    /// The plugin that previews this file, for the kinds Navigator does not draw well itself: pictures, text, audio and
+    /// video stay Navigator's (fast and consistent); documents, messages, drawings and unknown types go to a plugin.
+    /// </summary>
+    internal static global::Navigator.Plugins.IPreviewProvider? ChooseNativeProvider(IReadOnlyList<global::Navigator.Plugins.IPreviewProvider> providers, string path, string extension)
+    {
+        if (providers.Count == 0 || ItemCategories.IsPreviewableImage(extension) || ItemCategories.IsPreviewableText(extension))
+            return null;
+        if (ItemCategories.FromExtension(extension) is ItemCategory.Audio or ItemCategory.Video)
+            return null;
+        foreach (var provider in providers)
+        {
+            try
+            {
+                if (provider.CanPreview(path))
+                    return provider;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
+            {
+                // A plugin that cannot decide shows nothing; Navigator's own preview stays.
+            }
+        }
+
+        return null;
     }
 
     public PreviewViewModel(PaneServices services, int imageSize, TimeSpan debounce)
@@ -107,6 +162,27 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Explorer's Details pane (Alt+Shift+P): the picture and the item's properties, without reading file contents
+    /// (no text, document text or playback), so it stays cheap while moving through a folder.
+    /// </summary>
+    public bool IsDetailsOnly
+    {
+        get => _isDetailsOnly;
+        set
+        {
+            if (!SetProperty(ref _isDetailsOnly, value))
+                return;
+            StopPlayback();
+            OnPropertyChanged(nameof(CanPlay));
+            TogglePlaybackCommand.NotifyCanExecuteChanged();
+            if (_isEnabled)
+                _ = RefreshAsync();
+        }
+    }
+
+    private bool _isDetailsOnly;
+
     public PreviewKind Kind
     {
         get => _kind;
@@ -137,7 +213,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
     public bool IsMedia => _kind is PreviewKind.Audio or PreviewKind.Video;
 
     /// <summary>The selection is an audio file this platform can play.</summary>
-    public bool CanPlay => _kind == PreviewKind.Audio && _services.AudioPlayer.IsSupported && _loadedPath is not null;
+    public bool CanPlay => _kind == PreviewKind.Audio && !_isDetailsOnly && _services.AudioPlayer.IsSupported && _loadedPath is not null;
 
     public bool HasNothing => _kind == PreviewKind.None;
 
@@ -307,6 +383,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
         Markdown = [];
         Sha256 = null;
         SetLoadedPath(null);
+        NativePreview = null;
         var localizer = _services.Localizer;
         var selected = _pane?.Selection.SelectedItems ?? [];
 
@@ -360,6 +437,14 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
         var extension = entry.Extension;
         var category = ItemCategories.FromExtension(extension);
 
+        // A plugin's native view (a Windows preview handler) replaces the picture; the details below stay.
+        if (AllowsNativePreviews && !_isDetailsOnly && ChooseNativeProvider(_services.Plugins.PreviewProviders, path, extension) is { } native)
+        {
+            Kind = PreviewKind.Document;
+            NativePreview = new NativePreviewRequest(native, path);
+            return;
+        }
+
         // The picture is made while the details are read.
         var imageTask = _services.Thumbnails.CanCreatePreviewImage(entry)
             ? _services.Thumbnails.GetPreviewImageAsync(entry, _imageSize, token)
@@ -408,7 +493,8 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
             if (document is not null)
             {
                 Properties = [.. FileDetails.DocumentRows(document, localizer), .. Properties];
-                Text = document.IsTruncated ? document.Text + "\n…" : document.Text;
+                if (!_isDetailsOnly)
+                    Text = document.IsTruncated ? document.Text + "\n…" : document.Text;
             }
 
             Image = await imageTask.ConfigureAwait(true);
@@ -422,7 +508,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (ItemCategories.IsPreviewableText(extension) || entry.Length is > 0 and < 4096 && extension.Length == 0)
+        if (!_isDetailsOnly && (ItemCategories.IsPreviewableText(extension) || entry.Length is > 0 and < 4096 && extension.Length == 0))
         {
             var text = await Task.Run(() => ReadTextPreview(path), token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();

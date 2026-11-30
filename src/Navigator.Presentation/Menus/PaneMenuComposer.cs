@@ -55,6 +55,12 @@ public sealed record PaneMenuCommands
     /// <summary>"Create archive": asks for name, format and compression level. Optional (hosts without it get no entry).</summary>
     public ICommand? CreateArchive { get; init; }
 
+    /// <summary>"Paste shortcut": links to the copied items, in the shown folder. Optional.</summary>
+    public ICommand? PasteShortcut { get; init; }
+
+    /// <summary>"Save search": keeps the search results' query in the sidebar. Optional.</summary>
+    public ICommand? SaveSearch { get; init; }
+
     /// <summary>"Create name.7z" (needs an installed 7-Zip / libarchive program). Optional.</summary>
     public ICommand? CompressToSevenZip { get; init; }
 
@@ -76,6 +82,12 @@ public sealed record PaneMenuCommands
 
     /// <summary>Disk images (ISO, VHD, DMG…): mount. Optional.</summary>
     public ICommand? MountImage { get; init; }
+
+    /// <summary>Print with the system (files with a print handler). Optional.</summary>
+    public ICommand? Print { get; init; }
+
+    /// <summary>Pin a program, shortcut or folder to Start (Windows). Optional.</summary>
+    public ICommand? PinToStart { get; init; }
 }
 
 /// <summary>
@@ -181,6 +193,8 @@ public static class PaneMenuComposer
             }.Build(),
             Optional(run.InstallFont, text["Command.InstallFont"], "FormatFont"),
             Optional(run.MountImage, text["Command.Mount"], "Disc", singleOnly: true),
+            Optional(run.PinToStart, text["Command.PinToStart"], "PinOutline", singleOnly: true),
+            Optional(run.Print, text["Command.Print"], "Printer"),
             SetAsMenu(input),
             Optional(run.RotateRight, text["Command.RotateRight"], "RotateRight"),
             Optional(run.RotateLeft, text["Command.RotateLeft"], "RotateLeft"),
@@ -272,7 +286,7 @@ public static class PaneMenuComposer
         var view = input.View;
         const MenuScope Browsable = MenuScope.Local | MenuScope.Trash | MenuScope.Remote;
 
-        var layouts = new[] { FolderLayout.Details, FolderLayout.List, FolderLayout.Tiles, FolderLayout.MediumIcons, FolderLayout.LargeIcons };
+        var layouts = new[] { FolderLayout.Details, FolderLayout.List, FolderLayout.Tiles, FolderLayout.Content, FolderLayout.MediumIcons, FolderLayout.LargeIcons };
         var layoutChoices = new List<MenuEntry>(layouts.Length);
         foreach (var layout in layouts)
             layoutChoices.Add(Choice(run.SetLayout, text["Layout." + layout], layout, view.Layout == layout, LayoutGlyph(layout)));
@@ -308,6 +322,12 @@ public static class PaneMenuComposer
             new CommandEntry(run.Upload, text["Remote.Upload"], "Upload") { Scopes = MenuScope.Remote }.Build(),
             new CommandEntry(run.EmptyTrash, text["Command.EmptyTrash"], "Delete") { Scopes = MenuScope.Trash }.Build(),
             new CommandEntry(run.Paste, text["Command.Paste"], "Paste") { InStrip = true, Show = input.CanCreate, GestureId = "item.paste", Scopes = MenuScope.Folder }.Build(),
+            run.PasteShortcut is { } pasteShortcut
+                ? new CommandEntry(pasteShortcut, text["Command.PasteShortcut"], "Shortcut") { Scopes = MenuScope.Folder, GestureId = "item.pasteShortcut" }.Build()
+                : MenuEntry.Omitted,
+            run.SaveSearch is { } saveSearch
+                ? new CommandEntry(saveSearch, text["Command.SaveSearch"], "ContentSave") { Scopes = MenuScope.Search, GestureId = "nav.saveSearch" }.Build()
+                : MenuEntry.Omitted,
             new CommandEntry(run.Properties, text["Command.Properties"], "Properties") { InStrip = true, Show = true, GestureId = "item.properties", Scopes = MenuScope.Folder }.Build(),
             new CommandEntry(run.OpenTerminal, text["Command.OpenTerminal"], "Terminal")
             {
@@ -596,6 +616,7 @@ public static class PaneMenuComposer
         FolderLayout.Details => "LayoutDetails",
         FolderLayout.List => "LayoutList",
         FolderLayout.Tiles => "LayoutTiles",
+        FolderLayout.Content => "ViewAgendaOutline",
         FolderLayout.LargeIcons => "ViewGridOutline",
         _ => "LayoutGrid",
     };
@@ -606,6 +627,7 @@ public static class PaneMenuComposer
         "Name" => "SortAlphabeticalAscending",
         "DateModified" => "CalendarEdit",
         "DateCreated" => "CalendarPlus",
+        "DateAccessed" => "CalendarClock",
         "Type" => "Shape",
         "Size" => "Weight",
         "None" => "CloseCircleOutline",

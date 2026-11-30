@@ -1,0 +1,8 @@
+{
+  "Ratings.Column": "Rating",
+  "Ratings.Menu": "Rating",
+  "Ratings.None": "No rating",
+  "Ratings.Stars1": "1 star",
+  "Ratings.StarsMany": "{0} stars",
+  "Ratings.Failed": "The rating could not be saved for: {0}"
+}

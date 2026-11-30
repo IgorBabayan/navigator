@@ -70,7 +70,7 @@ public sealed class ColumnOrderTests
     {
         var order = ColumnOrder.Normalize(["size", "bogus", "name", "size", "tags", null]);
 
-        CollectionAssert.AreEqual(new[] { "name", "size", "tags", "modified", "type", "created" }, order.ToArray());
+        CollectionAssert.AreEqual(new[] { "name", "size", "tags", "modified", "type", "created", "accessed", "attributes", "dimensions", "length", "authors" }, order.ToArray());
     }
 
     [TestMethod]
@@ -82,8 +82,8 @@ public sealed class ColumnOrderTests
     {
         var order = ColumnOrder.Known;
 
-        CollectionAssert.AreEqual(new[] { "name", "size", "modified", "type", "created", "tags" }, ColumnOrder.Move(order, "size", 0).ToArray());
-        CollectionAssert.AreEqual(new[] { "name", "type", "size", "created", "tags", "modified" }, ColumnOrder.Move(order, "modified", 99).ToArray());
+        CollectionAssert.AreEqual(new[] { "name", "size", "modified", "type", "created", "tags", "accessed", "attributes", "dimensions", "length", "authors" }, ColumnOrder.Move(order, "size", 0).ToArray());
+        CollectionAssert.AreEqual(new[] { "name", "type", "size", "created", "tags", "accessed", "attributes", "dimensions", "length", "authors", "modified" }, ColumnOrder.Move(order, "modified", 99).ToArray());
         Assert.AreSame(order, ColumnOrder.Move(order, "name", 3), "the name column does not move");
         Assert.AreSame(order, ColumnOrder.Move(order, "unknown", 2));
     }

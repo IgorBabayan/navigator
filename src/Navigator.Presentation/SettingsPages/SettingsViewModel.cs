@@ -232,7 +232,7 @@ public sealed class SettingsViewModel : ObservableObject
     private IReadOnlyList<Option<string>>? _fontFamilies;
 
     public SettingsViewModel(SettingsService settings, Localizer localizer, IDialogService dialogs, IFileLauncher launcher, TagStore tags, AppDirectories directories, UpdateViewModel update, IThumbnailProvider thumbnails, IGlobalHotkeyStatus globalHotkey,
-        Plugins.PluginsViewModel plugins)
+        Plugins.PluginsViewModel plugins, FrequentFolders? frequentFolders = null)
     {
         _settings = settings;
         _globalHotkey = globalHotkey;
@@ -303,6 +303,7 @@ public sealed class SettingsViewModel : ObservableObject
         AddStartupLocationCommand = new AsyncRelayCommand(AddStartupLocationAsync);
         RemoveStartupLocationCommand = new RelayCommand<string>(RemoveStartupLocation);
         ClearAddressHistoryCommand = new RelayCommand(() => _settings.Update("general", s => s.General.AddressHistory.Clear()));
+        ClearFrequentFoldersCommand = new RelayCommand(() => frequentFolders?.Clear(), () => frequentFolders is not null);
         ClearFolderViewsCommand = new RelayCommand(() => _settings.Update("filesAndFolders", s => s.FilesAndFolders.FolderViews.Clear()));
         ClearSkippedVersionCommand = new RelayCommand(() => Set("updates", (string?)null, s => s.Updates.SkippedVersion, (s, v) => s.Updates.SkippedVersion = v, nameof(SkippedVersion)));
         ClearSearchHistoryCommand = new RelayCommand(() => Set("search", new List<string>(), s => s.Search.History, (s, v) => s.Search.History = v));
@@ -488,6 +489,8 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool ShowHomeRecentFiles { get => S.General.ShowHomeRecentFiles; set => Set("home", value, s => s.General.ShowHomeRecentFiles, (s, v) => s.General.ShowHomeRecentFiles = v); }
 
+    public bool ShowFrequentFolders { get => S.General.ShowFrequentFolders; set => Set("home", value, s => s.General.ShowFrequentFolders, (s, v) => s.General.ShowFrequentFolders = v); }
+
     public bool ShowOpenInNewWindowInContextMenu { get => S.General.ShowOpenInNewWindowInContextMenu; set => Set("contextMenu", value, s => s.General.ShowOpenInNewWindowInContextMenu, (s, v) => s.General.ShowOpenInNewWindowInContextMenu = v); }
 
     public bool ShowCopyPathInContextMenu { get => S.General.ShowCopyPathInContextMenu; set => Set("contextMenu", value, s => s.General.ShowCopyPathInContextMenu, (s, v) => s.General.ShowCopyPathInContextMenu = v); }
@@ -658,6 +661,17 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool ShowFileExtensions { get => S.FilesAndFolders.ShowFileExtensions; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowFileExtensions, (s, v) => s.FilesAndFolders.ShowFileExtensions = v); }
 
+    public bool HideEmptyDrives { get => S.FilesAndFolders.HideEmptyDrives; set => Set("filesAndFolders", value, s => s.FilesAndFolders.HideEmptyDrives, (s, v) => s.FilesAndFolders.HideEmptyDrives = v); }
+
+    public bool ShowEncryptedOrCompressedInColor { get => S.FilesAndFolders.ShowEncryptedOrCompressedInColor; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowEncryptedOrCompressedInColor, (s, v) => s.FilesAndFolders.ShowEncryptedOrCompressedInColor = v); }
+
+    public bool ShowFullPathInTitleBar { get => S.FilesAndFolders.ShowFullPathInTitleBar; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowFullPathInTitleBar, (s, v) => s.FilesAndFolders.ShowFullPathInTitleBar = v); }
+
+    /// <summary>NTFS encryption and compression exist on Windows only.</summary>
+    public static bool AreFileColorsSupported => OperatingSystem.IsWindows();
+
+    public bool OpenZipAsFolder { get => S.FilesAndFolders.OpenZipAsFolder; set => Set("filesAndFolders", value, s => s.FilesAndFolders.OpenZipAsFolder, (s, v) => s.FilesAndFolders.OpenZipAsFolder = v); }
+
     public bool UseSystemIcons { get => S.FilesAndFolders.UseSystemIcons; set => Set("filesAndFolders", value, s => s.FilesAndFolders.UseSystemIcons, (s, v) => s.FilesAndFolders.UseSystemIcons = v); }
 
     public bool ShowThumbnails { get => S.FilesAndFolders.ShowThumbnails; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowThumbnails, (s, v) => s.FilesAndFolders.ShowThumbnails = v); }
@@ -689,6 +703,8 @@ public sealed class SettingsViewModel : ObservableObject
     public bool OpenItemsWithSingleClick { get => S.FilesAndFolders.OpenItemsWithSingleClick; set => Set("filesAndFolders", value, s => s.FilesAndFolders.OpenItemsWithSingleClick, (s, v) => s.FilesAndFolders.OpenItemsWithSingleClick = v); }
 
     public bool DoubleClickEmptyAreaGoesUp { get => S.FilesAndFolders.DoubleClickEmptyAreaGoesUp; set => Set("filesAndFolders", value, s => s.FilesAndFolders.DoubleClickEmptyAreaGoesUp, (s, v) => s.FilesAndFolders.DoubleClickEmptyAreaGoesUp = v); }
+
+    public bool OpenFoldersOnDragHover { get => S.FilesAndFolders.OpenFoldersOnDragHover; set => Set("filesAndFolders", value, s => s.FilesAndFolders.OpenFoldersOnDragHover, (s, v) => s.FilesAndFolders.OpenFoldersOnDragHover = v); }
 
     public bool CalculateFolderSizes { get => S.FilesAndFolders.CalculateFolderSizes; set => Set("filesAndFolders", value, s => s.FilesAndFolders.CalculateFolderSizes, (s, v) => s.FilesAndFolders.CalculateFolderSizes = v); }
 
@@ -738,6 +754,15 @@ public sealed class SettingsViewModel : ObservableObject
     public bool SidebarShowTags { get => S.Sidebar.ShowTags; set => Set("sidebarOptions", value, s => s.Sidebar.ShowTags, (s, v) => s.Sidebar.ShowTags = v); }
 
     public bool SidebarShowTrash { get => S.Sidebar.ShowTrash; set => Set("sidebarOptions", value, s => s.Sidebar.ShowTrash, (s, v) => s.Sidebar.ShowTrash = v); }
+
+    public bool SidebarShowGallery { get => S.Sidebar.ShowGallery; set => Set("sidebarOptions", value, s => s.Sidebar.ShowGallery, (s, v) => s.Sidebar.ShowGallery = v); }
+
+    public bool SidebarShowLibraries { get => S.Sidebar.ShowLibraries; set => Set("sidebarOptions", value, s => s.Sidebar.ShowLibraries, (s, v) => s.Sidebar.ShowLibraries = v); }
+
+    /// <summary>Libraries exist on Windows only.</summary>
+    public static bool AreLibrariesSupported => OperatingSystem.IsWindows();
+
+    public bool SidebarExpandTreeToCurrentFolder { get => S.Sidebar.ExpandTreeToCurrentFolder; set => Set("sidebarTree", value, s => s.Sidebar.ExpandTreeToCurrentFolder, (s, v) => s.Sidebar.ExpandTreeToCurrentFolder = v); }
 
     // ── File operations ─────────────────────────────────────
     public double MaxConcurrentOperations { get => S.Operations.MaxConcurrentOperations; set => Set("operations", (int)Math.Round(value), s => s.Operations.MaxConcurrentOperations, (s, v) => s.Operations.MaxConcurrentOperations = v); }
@@ -815,6 +840,9 @@ public sealed class SettingsViewModel : ObservableObject
     public IRelayCommand<string> RemoveStartupLocationCommand { get; }
 
     public IRelayCommand ClearAddressHistoryCommand { get; }
+
+    /// <summary>Forgets every visited folder (Quick access and the jump list keep only pinned folders until folders are used again).</summary>
+    public IRelayCommand ClearFrequentFoldersCommand { get; }
 
     public IRelayCommand ClearFolderViewsCommand { get; }
 

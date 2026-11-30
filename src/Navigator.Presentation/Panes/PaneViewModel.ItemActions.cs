@@ -30,6 +30,15 @@ public sealed partial class PaneViewModel
 
     public IAsyncRelayCommand MountImageCommand { get; private set; } = null!;
 
+    /// <summary>Sends the selected files to the default printer (each file's own print handler on Windows, CUPS elsewhere).</summary>
+    public IAsyncRelayCommand PrintCommand { get; private set; } = null!;
+
+    /// <summary>Pins a program, shortcut or folder to the Start menu (Windows).</summary>
+    public IAsyncRelayCommand PinToStartCommand { get; private set; } = null!;
+
+    /// <summary>More than this many files are not printed from one click (Explorer stops at 15 too).</summary>
+    internal const int MaxFilesToPrint = 15;
+
     /// <summary>Shares the selection with the <see cref="ShareTarget"/> given as parameter (macOS, Linux).</summary>
     public IAsyncRelayCommand<ShareTarget> ShareWithCommand { get; private set; } = null!;
 
@@ -51,6 +60,32 @@ public sealed partial class PaneViewModel
         MountImageCommand = new AsyncRelayCommand(MountSelectionAsync,
             () => HasSingleLocalFile && Actions.Drives.CanMount(Selection.SelectedItems[0].FullPath));
         ShareWithCommand = new AsyncRelayCommand<ShareTarget>(ShareSelectionWithAsync, _ => HasOnlyLocalFiles);
+        PrintCommand = new AsyncRelayCommand(PrintSelectionAsync,
+            () => HasOnlyLocalFiles && Selection.Count <= MaxFilesToPrint && Selection.SelectedItems.All(i => Actions.Verbs.CanPrint(i.FullPath)));
+        PinToStartCommand = new AsyncRelayCommand(PinSelectionToStartAsync,
+            () => !IsRemote && !IsTrash && Selection.SelectedItems is [var only] && Actions.Verbs.CanPinToStart(only.FullPath, only.IsDirectory));
+    }
+
+    private async Task PrintSelectionAsync()
+    {
+        var paths = Selection.SelectedItems.Select(i => i.FullPath).ToArray();
+        var failed = new List<string>();
+        foreach (var path in paths)
+        {
+            if (!await Actions.Verbs.PrintAsync(path).ConfigureAwait(true))
+                failed.Add(Path.GetFileName(path));
+        }
+
+        if (failed.Count > 0)
+            await _services.Dialogs.ShowMessageAsync(_services.Localizer["Command.Print"], _services.Localizer.Format("Error.PrintFailed", string.Join(", ", failed))).ConfigureAwait(true);
+    }
+
+    private async Task PinSelectionToStartAsync()
+    {
+        if (Selection.SelectedItems is not [var only])
+            return;
+        if (!await Actions.Verbs.PinToStartAsync(only.FullPath).ConfigureAwait(true))
+            await _services.Dialogs.ShowMessageAsync(_services.Localizer["Command.PinToStart"], _services.Localizer.Format("Error.PinToStartFailed", only.Name)).ConfigureAwait(true);
     }
 
     private void RaiseItemActionCommandState()
@@ -61,6 +96,8 @@ public sealed partial class PaneViewModel
         SetAsLockScreenCommand.NotifyCanExecuteChanged();
         InstallFontCommand.NotifyCanExecuteChanged();
         MountImageCommand.NotifyCanExecuteChanged();
+        PrintCommand.NotifyCanExecuteChanged();
+        PinToStartCommand.NotifyCanExecuteChanged();
         ShareWithCommand.NotifyCanExecuteChanged();
     }
 

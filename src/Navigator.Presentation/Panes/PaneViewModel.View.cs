@@ -1,4 +1,5 @@
 using Navigator.Core.Formatting;
+using Navigator.Core.Interaction;
 using Navigator.Core.IO;
 using Navigator.Core.Monitoring;
 using Navigator.Core.Navigation;
@@ -24,6 +25,7 @@ public sealed partial class PaneViewModel
                 OnPropertyChanged(nameof(IsDetailsLayout));
                 OnPropertyChanged(nameof(IsListLayout));
                 OnPropertyChanged(nameof(IsTileLayout));
+                OnPropertyChanged(nameof(IsContentLayout));
                 OnPropertyChanged(nameof(TileWidth));
                 OnPropertyChanged(nameof(TileIconSize));
                 UpdateTileColumns();
@@ -37,7 +39,23 @@ public sealed partial class PaneViewModel
 
     public bool IsListLayout => _layout is FolderLayout.List or FolderLayout.Columns;
 
-    public bool IsTileLayout => !IsDetailsLayout && !IsListLayout;
+    /// <summary>Explorer's "Content" view: one row per item, taller, with type, details, date and size.</summary>
+    public bool IsContentLayout => _layout == FolderLayout.Content;
+
+    public bool IsTileLayout => !IsDetailsLayout && !IsListLayout && !IsContentLayout;
+
+    /// <summary>
+    /// Ctrl + mouse wheel: moves <paramref name="steps"/> layouts along Explorer's zoom order (positive = larger icons).
+    /// Returns false at either end, where nothing changes.
+    /// </summary>
+    public bool ZoomLayout(int steps)
+    {
+        var target = LayoutZoom.Step(_layout, steps);
+        if (target == _layout)
+            return false;
+        Layout = target;
+        return true;
+    }
 
     public SortOptions Sort
     {
@@ -94,7 +112,7 @@ public sealed partial class PaneViewModel
     };
 
     /// <summary>Pixel size thumbnails are decoded at for the current layout (never the full image).</summary>
-    public int ThumbnailPixelSize => (int)Math.Ceiling((IsTileLayout ? TileIconSize : 20) * 2);
+    public int ThumbnailPixelSize => (int)Math.Ceiling((IsTileLayout ? TileIconSize : IsContentLayout ? 40 : 20) * 2);
 
     public int TileColumns => _tileColumns;
 
@@ -121,7 +139,7 @@ public sealed partial class PaneViewModel
     private void SortBy(SortColumn column)
         => Sort = _sort.Column == column
             ? _sort with { Direction = _sort.Direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending }
-            : _sort with { Column = column, Direction = column is SortColumn.DateModified or SortColumn.DateCreated or SortColumn.Size ? SortDirection.Descending : SortDirection.Ascending };
+            : _sort with { Column = column, Direction = column is SortColumn.DateModified or SortColumn.DateCreated or SortColumn.DateAccessed or SortColumn.Size ? SortDirection.Descending : SortDirection.Ascending };
 
     private async Task ResortAsync()
     {
@@ -503,6 +521,21 @@ public sealed partial class PaneViewModel
             _sort = new SortOptions(preference.SortColumn, preference.SortDirection, files.ListFoldersFirst);
             _groupBy = preference.GroupBy;
         }
+        else if (_location.IsFolder && _location.Path is { } templated
+                 && FolderTemplates.Layout(FolderTemplates.Resolve(templated, files.FolderTemplates)) is { } templateLayout)
+        {
+            // "Optimize this folder for" (Properties → Customize): the template's layout, the user's default order.
+            _layout = templateLayout;
+            _sort = new SortOptions(files.DefaultSortColumn, files.DefaultSortDirection, files.ListFoldersFirst);
+            _groupBy = files.DefaultGroupBy;
+        }
+        else if (_location.Kind == LocationKind.Gallery)
+        {
+            // Explorer's Gallery: large thumbnails, newest first, grouped by date.
+            _layout = FolderLayout.LargeIcons;
+            _sort = new SortOptions(SortColumn.DateModified, SortDirection.Descending, FoldersFirst: false);
+            _groupBy = GroupBy.DateModified;
+        }
         else
         {
             _layout = files.DefaultLayout;
@@ -515,6 +548,7 @@ public sealed partial class PaneViewModel
         OnPropertyChanged(nameof(IsDetailsLayout));
         OnPropertyChanged(nameof(IsListLayout));
         OnPropertyChanged(nameof(IsTileLayout));
+        OnPropertyChanged(nameof(IsContentLayout));
         OnPropertyChanged(nameof(IsColumnsLayout));
         OnPropertyChanged(nameof(TileWidth));
         OnPropertyChanged(nameof(TileIconSize));

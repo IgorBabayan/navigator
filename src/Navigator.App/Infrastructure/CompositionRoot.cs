@@ -76,13 +76,16 @@ internal static class CompositionRoot
         services.AddSingleton(_ => PlatformServices.CreateAppCompatibility());
         services.AddSingleton(_ => PlatformServices.CreateFolderIcons());
         services.AddSingleton(_ => PlatformServices.CreatePreviousVersions());
+        services.AddSingleton(_ => PlatformServices.CreateItemAttributes());
         services.AddSingleton(provider => PlatformServices.CreateSystemIcons(provider.GetRequiredService<IPlatformInfo>(), provider.GetRequiredService<IKnownFolderProvider>()));
         services.AddSingleton(_ => PlatformServices.CreateShellMenus());
         services.AddSingleton(provider => new ItemActionServices(
             PlatformServices.CreateDesktopBackground(provider.GetRequiredService<IPlatformInfo>()),
             PlatformServices.CreateFontInstaller(),
             PlatformServices.CreateDriveService(),
-            PlatformServices.CreateShareService()));
+            PlatformServices.CreateShareService(),
+            PlatformServices.CreateDriveTools(),
+            PlatformServices.CreateItemVerbs()));
         services.AddSingleton(_ => PlatformServices.CreateFileClipboard());
         services.AddSingleton(provider => PlatformServices.CreateNewItemTemplates(provider.GetRequiredService<IPlatformInfo>()));
         services.AddSingleton(provider => PlatformServices.CreateGlobalHotkey(provider.GetRequiredService<IPlatformInfo>()));
@@ -107,6 +110,9 @@ internal static class CompositionRoot
         services.AddSingleton(provider => new BackgroundWorkScheduler(provider.GetRequiredService<SettingsService>().Current.Performance.MaxBackgroundWorkers));
         services.AddSingleton(_ => new TagStore(new JsonFileStore<TagAssignments>(directories.TagsFile, SettingsJsonContext.Default.TagAssignments, () => new TagAssignments())));
         services.AddSingleton(_ => new RecentItems(Path.Combine(directories.ConfigDirectory, "recent.json")));
+        services.AddSingleton(_ => new FrequentFolders(Path.Combine(directories.ConfigDirectory, "frequent-folders.json")));
+        services.AddSingleton(_ => PlatformServices.CreateJumpList());
+        services.AddSingleton<JumpListUpdater>();
 
         // UI services
         services.AddSingleton<IUiDispatcher, AvaloniaDispatcher>();
@@ -119,7 +125,11 @@ internal static class CompositionRoot
             provider.GetRequiredService<ISignatureVerifier>(),
             provider.GetRequiredService<IAppCompatibilityStore>(),
             provider.GetRequiredService<IFolderIconService>(),
-            provider.GetRequiredService<IPreviousVersionsProvider>()));
+            provider.GetRequiredService<IPreviousVersionsProvider>(),
+            provider.GetRequiredService<IItemAttributeService>(),
+            // Resolved when asked: the dialog service itself opens the Properties window with these services.
+            request => provider.GetRequiredService<IDialogService>().ConfirmAsync(request),
+            new Navigator.Presentation.Details.SettingsFolderTemplateStore(provider.GetRequiredService<SettingsService>())));
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<ThumbnailProvider>();

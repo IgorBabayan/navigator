@@ -92,4 +92,5 @@ public sealed class RecentItems
 }
 
 [System.Text.Json.Serialization.JsonSerializable(typeof(List<string>))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(List<Navigator.Core.Navigation.FrequentFolderEntry>))]
 internal sealed partial class PresentationJsonContext : System.Text.Json.Serialization.JsonSerializerContext;

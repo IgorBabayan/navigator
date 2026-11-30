@@ -21,6 +21,12 @@ public enum LocationKind
 
     /// <summary>A folder served by a plugin file system ("sftp://user@host/path"); <see cref="Location.Path"/> is the URI.</summary>
     Remote,
+
+    /// <summary>A Windows library: the merged contents of its folders; <see cref="Location.Path"/> is the .library-ms file.</summary>
+    Library,
+
+    /// <summary>Gallery: every picture and video in the Pictures folders (and the Pictures library), newest first.</summary>
+    Gallery,
 }
 
 /// <summary>An address a tab or pane can show. Immutable and value-equal (respecting path case rules).</summary>
@@ -29,6 +35,10 @@ public sealed record Location(LocationKind Kind, string? Path = null, string? Qu
     public static Location Home { get; } = new(LocationKind.Home);
 
     public static Location Trash { get; } = new(LocationKind.Trash);
+
+    public static Location Gallery { get; } = new(LocationKind.Gallery);
+
+    public static Location Library(string libraryFile) => new(LocationKind.Library, libraryFile);
 
     public static Location Folder(string path) => new(LocationKind.Folder, PathUtil.TrimTrailingSeparator(path));
 
@@ -45,6 +55,9 @@ public sealed record Location(LocationKind Kind, string? Path = null, string? Qu
     public bool IsFolder => Kind == LocationKind.Folder;
 
     public bool IsRemote => Kind == LocationKind.Remote;
+
+    /// <summary>Items gathered from several local folders (search results, a tag, a library, Gallery): each item lives elsewhere.</summary>
+    public bool IsCollection => Kind is LocationKind.Search or LocationKind.Tag or LocationKind.Library or LocationKind.Gallery;
 
     public bool Equals(Location? other)
         => other is not null
@@ -65,6 +78,8 @@ public sealed record Location(LocationKind Kind, string? Path = null, string? Qu
         LocationKind.Search => "search:" + Uri.EscapeDataString(Path ?? string.Empty) + "|" + Uri.EscapeDataString(Query ?? string.Empty),
         LocationKind.Tag => "tag:" + Query,
         LocationKind.Remote => "remote:" + Path,
+        LocationKind.Library => "library:" + Path,
+        LocationKind.Gallery => "gallery:",
         LocationKind.Trash => "trash:",
         _ => "home:",
     };
@@ -84,6 +99,8 @@ public sealed record Location(LocationKind Kind, string? Path = null, string? Qu
         {
             "home" => Home,
             "trash" => Trash,
+            "gallery" => Gallery,
+            "library" when rest.Length > 0 => Library(rest),
             "folder" when rest.Length > 0 => Folder(rest),
             "tag" when rest.Length > 0 => Tag(rest),
             "remote" when RemoteUri.IsRemote(rest) => Remote(rest),

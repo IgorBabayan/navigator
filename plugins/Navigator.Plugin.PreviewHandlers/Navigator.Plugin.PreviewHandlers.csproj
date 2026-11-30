@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Preview handlers plugin (Windows): the preview pane shows files through the preview handlers installed in Windows —
+    the ones File Explorer uses — for types Navigator does not preview itself: Outlook messages, Visio drawings, Office
+    documents as laid out, fonts, PDFs and third-party formats. Handlers run in Windows' preview host process (as in
+    Explorer), driven from one STA thread of the plugin, so a slow or failing handler never stalls Navigator's UI.
+    Raw COM vtables, base class library only. Installed from the plugin shop; NOT part of the app build.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Navigator.Plugin.PreviewHandlers</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NavigatorPluginId>preview-handlers</NavigatorPluginId>
+    <NavigatorPluginVersion>1.0.0</NavigatorPluginVersion>
+    <NavigatorPluginName>Windows preview handlers</NavigatorPluginName>
+    <NavigatorPluginDescription>Shows Outlook messages, Visio drawings, Office documents and other formats in the preview pane with the previewers installed in Windows, as File Explorer does.</NavigatorPluginDescription>
+    <NavigatorPluginAuthor>Navigator</NavigatorPluginAuthor>
+    <NavigatorPluginEntryType>Navigator.Plugin.PreviewHandlers.PreviewHandlersPlugin</NavigatorPluginEntryType>
+    <NavigatorPluginIconKey>FileEyeOutline</NavigatorPluginIconKey>
+    <NavigatorPluginPlatforms>windows</NavigatorPluginPlatforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host provides the contract (and Navigator.Core) at run time: never copied into the package. -->
+    <ProjectReference Include="..\..\src\Navigator.Plugins.Abstractions\Navigator.Plugins.Abstractions.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Strings\*.json" LogicalName="Strings.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Navigator.UnitTests" />
+  </ItemGroup>
+</Project>

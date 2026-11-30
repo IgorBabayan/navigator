@@ -64,7 +64,8 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         PreviousTabCommand = new RelayCommand(() => CycleTab(-1));
         ToggleSplitViewCommand = new RelayCommand(() => SelectedTab?.ToggleSplit());
         ToggleSidebarCommand = new RelayCommand(() => Sidebar.IsVisible = !Sidebar.IsVisible);
-        TogglePreviewCommand = new RelayCommand(() => IsPreviewVisible = !IsPreviewVisible);
+        TogglePreviewCommand = new RelayCommand(() => TogglePane(detailsOnly: false));
+        ToggleDetailsPaneCommand = new RelayCommand(() => TogglePane(detailsOnly: true));
         QuickLookCommand = new AsyncRelayCommand(ToggleQuickLookAsync);
         ToggleHiddenItemsCommand = new RelayCommand(ToggleHiddenItems);
         OpenSettingsCommand = new RelayCommand(() => _services.Windows.OpenSettings());
@@ -94,6 +95,13 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         Tabs.CollectionChanged += (_, _) => MoveTabToNewWindowCommand.NotifyCanExecuteChanged();
         _services.Operations.Undo.Changed += OnUndoChanged;
         _services.Operations.ItemsRelocated += OnItemsRelocated;
+        _services.Settings.Changed += OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(object? sender, string section)
+    {
+        if (section is "filesAndFolders" or "*")
+            _services.Dispatcher.Post(() => OnPropertyChanged(nameof(WindowTitle)));
     }
 
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
@@ -161,7 +169,13 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _isCompactOverlay, value);
     }
 
-    public string WindowTitle => ActivePane is { } pane ? $"{pane.Title} — Navigator" : "Navigator";
+    /// <summary>The window's (taskbar) title: the folder's name, or its full path with Folder Options' "full path in the title bar".</summary>
+    public string WindowTitle => ActivePane is { } pane
+        ? TitleFor(pane.Title, pane.CurrentDirectory, _services.Settings.Current.FilesAndFolders.ShowFullPathInTitleBar)
+        : "Navigator";
+
+    internal static string TitleFor(string title, string? folder, bool fullPath)
+        => $"{(fullPath && !string.IsNullOrEmpty(folder) ? folder : title)} — Navigator";
 
     public bool IsCommandPaletteOpen
     {
@@ -211,6 +225,25 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     public IRelayCommand ToggleSidebarCommand { get; }
 
     public IRelayCommand TogglePreviewCommand { get; }
+
+    /// <summary>Explorer's Details pane (Alt+Shift+P): the same side pane, showing properties without previewing contents.</summary>
+    public IRelayCommand ToggleDetailsPaneCommand { get; }
+
+    /// <summary>
+    /// Preview (Alt+P) and Details (Alt+Shift+P) share the side pane, as in Explorer: the shortcut of the mode shown
+    /// closes it, the other one switches the mode.
+    /// </summary>
+    internal void TogglePane(bool detailsOnly)
+    {
+        if (IsPreviewVisible && Preview.IsDetailsOnly == detailsOnly)
+        {
+            IsPreviewVisible = false;
+            return;
+        }
+
+        Preview.IsDetailsOnly = detailsOnly;
+        IsPreviewVisible = true;
+    }
 
     /// <summary>Space bar: previews the selection in the chosen previewer (Settings → Files and folders → Quick Look).</summary>
     public IAsyncRelayCommand QuickLookCommand { get; }
@@ -455,9 +488,11 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             case "view.alwaysOnTop": ToggleAlwaysOnTopCommand.Execute(null); break;
             case "view.compactOverlay": ToggleCompactOverlayCommand.Execute(null); break;
             case "view.columns": pane?.SetLayoutCommand.Execute(FolderLayout.Columns); break;
+            case "view.content": pane?.SetLayoutCommand.Execute(FolderLayout.Content); break;
             case "view.splitPane": ToggleSplitViewCommand.Execute(null); break;
             case "view.sidebar": ToggleSidebarCommand.Execute(null); break;
             case "view.previewPane": TogglePreviewCommand.Execute(null); break;
+            case "view.detailsPane": ToggleDetailsPaneCommand.Execute(null); break;
             case "item.quickLook": QuickLookCommand.Execute(null); break;
             case "view.hiddenItems": ToggleHiddenItems(); break;
             case "view.details": pane?.SetLayoutCommand.Execute(FolderLayout.Details); break;
@@ -471,6 +506,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             case "nav.up": pane?.GoUpCommand.Execute(null); break;
             case "nav.refresh": pane?.RefreshCommand.Execute(null); break;
             case "nav.home": GoHomeCommand.Execute(null); break;
+            case "nav.saveSearch": pane?.SaveSearchCommand.Execute(null); break;
             case "item.open": pane?.OpenSelectedCommand.Execute(null); break;
             case "item.newFolder": pane?.NewFolderCommand.Execute(null); break;
             case "item.newFile": pane?.NewFileCommand.Execute(null); break;
@@ -481,6 +517,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             case "item.copy": pane?.CopyCommand.Execute(null); break;
             case "item.cut": pane?.CutCommand.Execute(null); break;
             case "item.paste": pane?.PasteCommand.Execute(null); break;
+            case "item.pasteShortcut": pane?.PasteShortcutCommand.Execute(null); break;
             case "item.duplicate": pane?.DuplicateCommand.Execute(null); break;
             case "item.copyPath": pane?.CopyPathCommand.Execute(null); break;
             case "item.selectAll": pane?.SelectAllCommand.Execute(null); break;
@@ -671,6 +708,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         _disposed = true;
         _services.Operations.Undo.Changed -= OnUndoChanged;
         _services.Operations.ItemsRelocated -= OnItemsRelocated;
+        _services.Settings.Changed -= OnSettingsChanged;
         foreach (var tab in Tabs)
             tab.Dispose();
         Tabs.Clear();

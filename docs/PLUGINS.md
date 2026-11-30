@@ -17,6 +17,9 @@ reachable from the plug button next to Settings in the title bar).
 | Windows Search index (Windows) | `windows-search` | `plugins/Navigator.Plugin.WindowsSearch` | `navigator-plugin-windows-search-{version}.navplugin` | yes |
 | Windows 11 app commands (Windows) | `win11-menu` | `plugins/Navigator.Plugin.ModernMenu` | `navigator-plugin-win11-menu-{version}.navplugin` | yes |
 | Default file manager (Windows, Linux) | `default-file-manager` | `plugins/Navigator.Plugin.DefaultFileManager` | `navigator-plugin-default-file-manager-{version}.navplugin` | yes |
+| Phones and cameras (Windows) | `portable-devices` | `plugins/Navigator.Plugin.PortableDevices` | `navigator-plugin-portable-devices-{version}.navplugin` | yes |
+| Star ratings (Windows) | `ratings` | `plugins/Navigator.Plugin.Ratings` | `navigator-plugin-ratings-{version}.navplugin` | yes |
+| Windows preview handlers (Windows) | `preview-handlers` | `plugins/Navigator.Plugin.PreviewHandlers` | `navigator-plugin-preview-handlers-{version}.navplugin` | yes |
 
 Only the Network plugin is part of the app build: `Navigator.App` references `Navigator.Plugin.Network` and no
 other plugin project. SSH and FTP are built and released as separate packages and installed from the shop.
@@ -178,12 +181,28 @@ plugin is logged and that plugin's contribution is skipped, nothing else.
   (left out after 3 s). The menu's lifetime token ends when it closes; entries stay invokable for a few seconds after.
 - **Search providers** (`ISearchProvider`): the first provider whose `CanSearchAsync` accepts a pane search (waited for
   at most 1 s) serves it; otherwise, or when the provider fails before its first result, Navigator's own engine runs.
+  Since API 1.4 the request also carries the search box filters (`Kind`, `Extensions`, `MinSize`/`MaxSize`,
+  `ModifiedAfterUtc`/`ModifiedBeforeUtc`) and `MatchNameOrContent` ("name or contents" when file contents are searched).
+  `Text` holds words that must all appear in the name (`SearchSyntax.SplitTerms` splits it; quoted phrases stay whole).
+  The host checks every filter again on provider results, so a provider may leave out the ones it cannot express.
 - **Settings pages** (`IPluginSettingsPage`, one per plugin): switches, buttons and notes shown under the plugin in
   Settings → Plugins. A failing switch shows the plugin's message and turns back.
 - `IPluginUi.Notify` (corner notifications), `IPluginUninstallHandler` (undo system changes before removal; not called on
   exit), `PluginProcess` (helper programs: argument lists, both streams read concurrently, timeouts and cancellation kill
   the process tree, record streaming that stops the program when the reader stops), `PluginPreferences` (small
   per-plugin settings in `preferences.json`, written atomically).
+
+## Plugin API 1.5: native previews
+
+- **Preview providers** (`IPreviewProvider`, `IPluginContext.AddPreviewProvider`): the preview pane asks the providers
+  (`CanPreview`, on the UI thread: answer from a cache) for a single local file that Navigator does not preview well
+  itself — never for pictures, text, audio or video, never in the Details pane (Alt+Shift+P) or Quick Look. The first
+  provider that accepts gets a native child window (an HWND on Windows) sized in physical pixels, above the scrolling
+  details (a native window cannot be clipped by a scroll viewer), and returns an `IPluginPreview` the host resizes and
+  disposes when the selection changes or the pane closes. A provider that throws or returns null leaves Navigator's own
+  preview in place.
+- `AddPreviewProvider` has a default (empty) implementation, so contexts written for 1.4 keep compiling; hosts before
+  1.5 refuse 1.5 plugins by version anyway.
 
 ## Git plugin
 
@@ -264,6 +283,38 @@ plugin is logged and that plugin's contribution is skipped, nothing else.
   `~/.local/share/applications` when none is installed); the previous default is restored, or Navigator's line removed
   from `mimeapps.list`.
 - macOS does not let another app replace Finder; the plugin is not offered there.
+
+## Phones and cameras plugin (Windows)
+
+- Devices that Windows sees over MTP/PTP (phones, cameras, players) appear in the sidebar's **Devices** section (below
+  Network) and open at `mtp://{device}/{storage}/…`; the device's Plug and Play id travels as hex in the host part.
+  Linux needs no plugin: Navigator lists the devices GNOME mounts (gvfs) as drives.
+- Windows Portable Devices through raw COM vtables (`PortableDeviceFTM`, so any worker thread can call it): one open
+  device per id, every call serialized (MTP is one request at a time); paths resolve through the object ids recorded by
+  listings. Arrivals and removals come from device-interface notifications (`CM_Register_Notification` for
+  `GUID_DEVINTERFACE_WPD`), so nothing polls; Refresh in the section header reads the list again.
+- Read, upload (the size is sent first; streams without a length are spooled to a temporary file), new folder, rename
+  (the object's file name) and delete (recursive for folders). Storages themselves cannot be changed. A lost connection
+  (device unplugged, asleep) is opened again once. A device that refuses writing is opened read-only.
+- Known limit: properties are read object by object, so a folder of thousands of photos takes a few seconds to list.
+
+## Star ratings plugin (Windows)
+
+- Explorer's 1–5 stars (`System.Rating`, 1/25/50/75/99 written; 1–12, 13–37, 38–62, 63–87, 88–99 read) through each
+  file's property handler, so Explorer, Photos and media players show the same stars. Photos (JPEG, TIFF, HEIC, DNG…),
+  music (MP3, WMA, FLAC, M4A), video (MP4, MOV, WMV) and Office documents.
+- A **Rating** column (hidden until chosen in the column header menu; hidden, it reads no file) filled in batches of 64
+  off the UI thread, remembered by path, size and modification time; and a **Rating** item-menu entry (No rating, 1–5
+  stars; up to 500 files) that writes the files and refreshes the column.
+
+## Windows preview handlers plugin (Windows)
+
+- The preview handler of a type is found as Explorer finds it (`{ext}\ShellEx\{8895b1c6-…}`, then the system
+  association, the ProgID and the perceived type), once per extension, and used only when Windows lists it as approved
+  (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PreviewHandlers`).
+- Handlers are created out of process (`CLSCTX_LOCAL_SERVER`: Windows' preview host, as in Explorer), initialized with a
+  stream (else a path, else a shell item) and driven from one STA thread of the plugin with its own message loop, so a
+  slow handler never blocks Navigator's UI. Settings → Plugins can switch it off.
 
 ## Network plugin
 

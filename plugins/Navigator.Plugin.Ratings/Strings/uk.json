@@ -1,0 +1,8 @@
+{
+  "Ratings.Column": "Оцінка",
+  "Ratings.Menu": "Оцінка",
+  "Ratings.None": "Без оцінки",
+  "Ratings.Stars1": "1 зірка",
+  "Ratings.StarsMany": "Зірок: {0}",
+  "Ratings.Failed": "Не вдалося зберегти оцінку для: {0}"
+}

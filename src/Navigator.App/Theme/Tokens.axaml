@@ -32,6 +32,9 @@
       <SolidColorBrush x:Key="Brush.DangerForeground" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Brush.Warning" Color="#9D5D00" />
       <SolidColorBrush x:Key="Brush.Success" Color="#0F7B0F" />
+      <!-- Folder Options → "Show encrypted or compressed files in color" (Explorer's green and blue) -->
+      <SolidColorBrush x:Key="Brush.Encrypted" Color="#13854A" />
+      <SolidColorBrush x:Key="Brush.Compressed" Color="#1E5BD8" />
       <SolidColorBrush x:Key="Brush.ProgressTrack" Color="#14000000" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
@@ -59,6 +62,8 @@
       <SolidColorBrush x:Key="Brush.DangerForeground" Color="#1A1A1A" />
       <SolidColorBrush x:Key="Brush.Warning" Color="#FCE100" />
       <SolidColorBrush x:Key="Brush.Success" Color="#6CCB5F" />
+      <SolidColorBrush x:Key="Brush.Encrypted" Color="#5FD38D" />
+      <SolidColorBrush x:Key="Brush.Compressed" Color="#7AA7FF" />
       <SolidColorBrush x:Key="Brush.ProgressTrack" Color="#1FFFFFFF" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>

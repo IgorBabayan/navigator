@@ -23,6 +23,11 @@ public static class ColumnWidths
         "size" => 100,
         "created" => 170,
         "tags" => 120,
+        "accessed" => 170,
+        "attributes" => 90,
+        "dimensions" => 110,
+        "length" => 90,
+        "authors" => 160,
         _ => PluginDefault,
     };
 

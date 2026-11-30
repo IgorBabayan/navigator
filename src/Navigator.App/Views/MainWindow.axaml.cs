@@ -401,7 +401,9 @@ public sealed partial class MainWindow : Window
         _tabHoverTarget = null;
         SetTabDropHighlight(null);
         var pane = (TabBorderFrom(e.Source)?.DataContext as TabViewModel)?.ActivePane;
-        e.DragEffects = ItemDragDrop.Drop(e, pane?.DropDestination, pane, _volumes);
+        e.DragEffects = ItemDragDrop.IsRightButtonDrag
+            ? ItemDragDrop.DropWithMenu(e, pane?.DropDestination, pane, _volumes, this, _services.Localizer)
+            : ItemDragDrop.Drop(e, pane?.DropDestination, pane, _volumes);
         _tabDrop.Reset();
         e.Handled = true;
     }
@@ -812,6 +814,13 @@ public sealed partial class MainWindow : Window
             pane.GoBack();
         else
             pane.GoForward();
+    }
+
+    /// <summary>The search box's filter menu: Kind, Date modified, Size, Clear filters, Save search.</summary>
+    private void OnSearchFilterClick(object? sender, RoutedEventArgs e)
+    {
+        if (Shell.ActivePane is { } pane && sender is Button button)
+            PaneMenus.OpenBelow(pane.CreateSearchFilterMenu(), button);
     }
 
     private void OnSearchKeyDown(object? sender, KeyEventArgs e)

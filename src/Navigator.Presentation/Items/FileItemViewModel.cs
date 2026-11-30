@@ -13,6 +13,9 @@ namespace Navigator.Presentation.Items;
 /// <param name="systemIcons">The OS icon source; null (or unsupported) keeps Navigator's own icons for every row.</param>
 public sealed class ItemDisplayContext(Localizer localizer, bool showExtensions, ISystemIconProvider? systemIcons = null)
 {
+    /// <summary>Folder Options → names of encrypted files in green and of compressed files in blue.</summary>
+    public bool ColorEncryptedAndCompressed { get; init; }
+
     private static readonly string FolderIcon = SystemIconKey.Stock(SystemIconKind.Folder);
 
     private readonly ISystemIconProvider? _systemIcons = systemIcons is { IsSupported: true } ? systemIcons : null;
@@ -63,6 +66,11 @@ public sealed class FileItemViewModel : ObservableObject
     private string? _sizeText;
     private string? _modifiedText;
     private string? _createdText;
+    private string? _accessedText;
+    private string? _attributesText;
+    private ItemPropertyValues? _properties;
+    private ItemPropertyKinds _propertiesLoaded;
+    private CancellationTokenSource? _propertiesRequest;
     private bool _isSelected;
     private bool _isCut;
     private object? _thumbnail;
@@ -91,6 +99,12 @@ public sealed class FileItemViewModel : ObservableObject
     public bool IsDirectory => Entry.IsDirectory;
 
     public bool IsHiddenItem => Entry.IsHidden;
+
+    /// <summary>The name is drawn in the "encrypted" color (EFS), when Folder Options ask for it.</summary>
+    public bool IsEncryptedTint => _context.ColorEncryptedAndCompressed && (Entry.Attributes & FileAttributes.Encrypted) != 0;
+
+    /// <summary>The name is drawn in the "compressed" color (NTFS compression); encryption wins when both are set.</summary>
+    public bool IsCompressedTint => _context.ColorEncryptedAndCompressed && (Entry.Attributes & (FileAttributes.Compressed | FileAttributes.Encrypted)) == FileAttributes.Compressed;
 
     public bool IsSymbolicLink => Entry.IsSymbolicLink;
 
@@ -124,6 +138,38 @@ public sealed class FileItemViewModel : ObservableObject
     public string ModifiedText => _modifiedText ??= FormatDate(Entry.LastWriteTimeUtc);
 
     public string CreatedText => _createdText ??= FormatDate(Entry.CreationTimeUtc);
+
+    public string AccessedText => _accessedText ??= FormatDate(Entry.LastAccessTimeUtc);
+
+    /// <summary>Explorer's attribute letters ("RHSA"…), from the listing itself.</summary>
+    public string AttributesText => _attributesText ??= Entry.IsRemote ? string.Empty : ItemPropertyReader.FormatAttributes(Entry.Attributes);
+
+    /// <summary>"1920 x 1080" for pictures and videos; empty until read (see <see cref="RequestProperties"/>) or when there is none.</summary>
+    public string DimensionsText => _properties is { Width: { } width, Height: { } height } ? ItemPropertyReader.FormatDimensions(width, height) : string.Empty;
+
+    /// <summary>"00:03:45" for audio and video; empty until read or when there is none.</summary>
+    public string LengthText => _properties?.Length is { } length ? ItemPropertyReader.FormatLength(length) : string.Empty;
+
+    /// <summary>Document authors, or the artist of a song; empty until read or when there is none.</summary>
+    public string AuthorsText => _properties?.Authors ?? string.Empty;
+
+    /// <summary>Second line of the Content layout: the type, then whatever in-file details are known ("JPG File · 4000 x 3000").</summary>
+    public string ContentDetailText
+    {
+        get
+        {
+            if (_properties is null)
+                return TypeText;
+            var parts = new List<string>(4) { TypeText };
+            foreach (var part in (string[])[DimensionsText, LengthText, AuthorsText])
+            {
+                if (part.Length > 0)
+                    parts.Add(part);
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
 
     public string DeletedText => TrashItem?.DeletedAt is { } deleted ? deleted.LocalDateTime.ToString("g", _context.Culture) : string.Empty;
 
@@ -234,6 +280,65 @@ public sealed class FileItemViewModel : ObservableObject
             if (ReferenceEquals(_thumbnailRequest, request))
                 _thumbnailRequest = null;
             request.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Called when a details row becomes visible while one of the in-file columns (dimensions, length, authors) is shown:
+    /// reads the missing values on a background worker at "visible" priority. Rows that scroll away first cancel their
+    /// read (<see cref="CancelProperties"/>), and values already read are never read again for this item.
+    /// </summary>
+    public async void RequestProperties(Core.Scheduling.BackgroundWorkScheduler scheduler, ItemPropertyKinds wanted)
+    {
+        ArgumentNullException.ThrowIfNull(scheduler);
+        var missing = wanted & ~_propertiesLoaded;
+        if (missing == ItemPropertyKinds.None || _propertiesRequest is not null || Entry.IsRemote || Entry.IsDirectory
+            || !ItemPropertyReader.CanRead(Entry.Extension, missing))
+            return;
+
+        var request = new CancellationTokenSource();
+        _propertiesRequest = request;
+        var path = Entry.FullPath;
+        try
+        {
+            var values = await scheduler.ScheduleAsync(Core.Scheduling.WorkPriority.Visible,
+                token => ValueTask.FromResult(ItemPropertyReader.Read(path, missing, token)), request.Token).ConfigureAwait(true);
+            if (request.IsCancellationRequested)
+                return;
+            _propertiesLoaded |= missing;
+            var merged = _properties is { } known
+                ? new ItemPropertyValues(values.Width ?? known.Width, values.Height ?? known.Height, values.Length ?? known.Length, values.Authors ?? known.Authors)
+                : values;
+            if (merged == _properties)
+                return;
+            _properties = merged;
+            OnPropertyChanged(nameof(DimensionsText));
+            OnPropertyChanged(nameof(LengthText));
+            OnPropertyChanged(nameof(AuthorsText));
+            OnPropertyChanged(nameof(ContentDetailText));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_propertiesRequest, request))
+                _propertiesRequest = null;
+            request.Dispose();
+        }
+    }
+
+    /// <summary>Row scrolled out of view: drop its pending in-file read.</summary>
+    public void CancelProperties()
+    {
+        var request = _propertiesRequest;
+        _propertiesRequest = null;
+        try
+        {
+            request?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
