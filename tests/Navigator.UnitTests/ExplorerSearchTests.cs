@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Navigator.Core.IO;
 using Navigator.Core.Search;
 using Navigator.Core.Settings;
@@ -209,6 +211,17 @@ public sealed class ExplorerSearchTests
         Assert.IsTrue(Text.HasKey("Layout.Content"));
         Assert.IsTrue(Text.HasKey("Sort.DateAccessed"));
         Assert.IsTrue(Text.HasKey("Sidebar.SavedSearches"));
+    }
+
+    [TestMethod]
+    public void SaveSearchCommandField_HasTheConcreteCommandType()
+    {
+        // The field is refreshed on every navigation; an interface type fails the CA1859 analyzer in Release builds.
+        var field = typeof(PaneViewModel).GetField("_saveSearchCommand", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        Assert.IsNotNull(field);
+        Assert.AreEqual(typeof(AsyncRelayCommand), field.FieldType);
+        Assert.IsTrue(typeof(IAsyncRelayCommand).IsAssignableFrom(field.FieldType), "the public command keeps its interface");
     }
 
     [TestMethod]

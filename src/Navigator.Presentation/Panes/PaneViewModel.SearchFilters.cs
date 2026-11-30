@@ -11,7 +11,8 @@ public sealed partial class PaneViewModel
 {
     private IRelayCommand<string>? _applySearchFilterCommand;
     private IRelayCommand? _clearSearchFiltersCommand;
-    private IAsyncRelayCommand? _saveSearchCommand;
+    // Concrete type (CA1859): RaiseNavigationState calls NotifyCanExecuteChanged on every navigation, non-virtually.
+    private AsyncRelayCommand? _saveSearchCommand;
 
     /// <summary>Sets one filter of the search ("kind:folder"; "kind:" removes it) and runs the search.</summary>
     public IRelayCommand<string> ApplySearchFilterCommand => _applySearchFilterCommand ??= new RelayCommand<string>(ApplySearchFilter);
