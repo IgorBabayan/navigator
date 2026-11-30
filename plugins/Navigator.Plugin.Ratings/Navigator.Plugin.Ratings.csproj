@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Star ratings plugin (Windows): Explorer's 1–5 star rating of photos, music, videos and Office documents, kept in the
+    files themselves through the Windows property system (System.Rating), so Explorer, Photos and media players see the
+    same stars. A "Rating" column (hidden until chosen in the column header menu) and a "Rating" context-menu entry.
+    Raw COM vtables, base class library only. Installed from the plugin shop; NOT part of the app build.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Navigator.Plugin.Ratings</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NavigatorPluginId>ratings</NavigatorPluginId>
+    <NavigatorPluginVersion>1.0.0</NavigatorPluginVersion>
+    <NavigatorPluginName>Star ratings</NavigatorPluginName>
+    <NavigatorPluginDescription>Rate photos, music, videos and documents with 1 to 5 stars, as in File Explorer, and show the stars in a Rating column.</NavigatorPluginDescription>
+    <NavigatorPluginAuthor>Navigator</NavigatorPluginAuthor>
+    <NavigatorPluginEntryType>Navigator.Plugin.Ratings.RatingsPlugin</NavigatorPluginEntryType>
+    <NavigatorPluginIconKey>Star</NavigatorPluginIconKey>
+    <NavigatorPluginPlatforms>windows</NavigatorPluginPlatforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host provides the contract (and Navigator.Core) at run time: never copied into the package. -->
+    <ProjectReference Include="..\..\src\Navigator.Plugins.Abstractions\Navigator.Plugins.Abstractions.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Strings\*.json" LogicalName="Strings.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Navigator.UnitTests" />
+  </ItemGroup>
+</Project>

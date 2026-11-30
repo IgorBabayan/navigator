@@ -19,8 +19,9 @@ public static class PluginApi
     /// the "platforms" manifest field and the helpers <see cref="PluginProcess"/> and <see cref="PluginPreferences"/>.
     /// 1.4: search filters on <see cref="PluginSearchRequest"/> (kind, extensions, size, modified time) and its
     /// "name or contents" mode. Hosts re-check every filter on provider results, so a 1.3 provider stays correct.
+    /// 1.5: native previews in the preview pane (<see cref="IPreviewProvider"/>, <see cref="IPluginContext.AddPreviewProvider"/>).
     /// </summary>
-    public const int Minor = 4;
+    public const int Minor = 5;
 
     public static string Version => $"{Major}.{Minor}";
 

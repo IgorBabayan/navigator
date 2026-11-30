@@ -62,6 +62,9 @@ public sealed class PluginHost : IDisposable
     /// <summary>Context-menu providers of every running plugin.</summary>
     public IReadOnlyList<IItemMenuProvider> MenuProviders => Volatile.Read(ref _contributions).MenuProviders;
 
+    /// <summary>Native preview providers of every running plugin; the first that can show a file shows it (plugin API 1.5).</summary>
+    public IReadOnlyList<IPreviewProvider> PreviewProviders => Volatile.Read(ref _contributions).PreviewProviders;
+
     /// <summary>Search providers of every running plugin; the first that accepts a search serves it.</summary>
     public IReadOnlyList<ISearchProvider> SearchProviders => Volatile.Read(ref _contributions).SearchProviders;
 
@@ -371,6 +374,7 @@ public sealed class PluginHost : IDisposable
         var decorators = new List<IFolderDecorator>();
         var menus = new List<IItemMenuProvider>();
         var searches = new List<ISearchProvider>();
+        var previews = new List<IPreviewProvider>();
         var pages = new Dictionary<string, IPluginSettingsPage>(StringComparer.Ordinal);
         lock (_gate)
         {
@@ -395,6 +399,7 @@ public sealed class PluginHost : IDisposable
 
                 menus.AddRange(own.MenuProviders);
                 searches.AddRange(own.SearchProviders);
+                previews.AddRange(own.PreviewProviders);
                 if (own.SettingsPage is { } page)
                     pages[slot.Manifest.Id] = page;
             }
@@ -407,6 +412,7 @@ public sealed class PluginHost : IDisposable
             Decorators = [.. decorators],
             MenuProviders = [.. menus],
             SearchProviders = [.. searches],
+            PreviewProviders = [.. previews],
             SettingsPages = pages.ToFrozenDictionary(StringComparer.Ordinal),
         });
         if (raise)
@@ -541,6 +547,8 @@ public sealed class PluginHost : IDisposable
         public IReadOnlyList<IItemMenuProvider> MenuProviders { get; init; } = [];
 
         public IReadOnlyList<ISearchProvider> SearchProviders { get; init; } = [];
+
+        public IReadOnlyList<IPreviewProvider> PreviewProviders { get; init; } = [];
 
         public FrozenDictionary<string, IPluginSettingsPage> SettingsPages { get; init; } = FrozenDictionary<string, IPluginSettingsPage>.Empty;
 

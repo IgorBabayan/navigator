@@ -11,6 +11,7 @@ internal sealed class PluginContext(string pluginId, string dataDirectory, IPlug
     private readonly List<IFolderDecorator> _decorators = [];
     private readonly List<IItemMenuProvider> _menus = [];
     private readonly List<ISearchProvider> _searches = [];
+    private readonly List<IPreviewProvider> _previews = [];
     private IPluginSettingsPage? _settingsPage;
 
     public string PluginId { get; } = pluginId;
@@ -85,6 +86,12 @@ internal sealed class PluginContext(string pluginId, string dataDirectory, IPlug
         Register(() => _searches.Add(provider));
     }
 
+    public void AddPreviewProvider(IPreviewProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        Register(() => _previews.Add(provider));
+    }
+
     public void SetSettingsPage(IPluginSettingsPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -95,7 +102,10 @@ internal sealed class PluginContext(string pluginId, string dataDirectory, IPlug
     public ContextContributions Snapshot()
     {
         lock (_gate)
-            return new ContextContributions([.. _sections], [.. _fileSystems], [.. _decorators], [.. _menus], [.. _searches], _settingsPage);
+            return new ContextContributions([.. _sections], [.. _fileSystems], [.. _decorators], [.. _menus], [.. _searches], _settingsPage)
+            {
+                PreviewProviders = [.. _previews],
+            };
     }
 
     public void Detach()
@@ -108,6 +118,7 @@ internal sealed class PluginContext(string pluginId, string dataDirectory, IPlug
             _decorators.Clear();
             _menus.Clear();
             _searches.Clear();
+            _previews.Clear();
             _settingsPage = null;
         }
     }
@@ -133,4 +144,7 @@ internal sealed record ContextContributions(
     IFolderDecorator[] Decorators,
     IItemMenuProvider[] MenuProviders,
     ISearchProvider[] SearchProviders,
-    IPluginSettingsPage? SettingsPage);
+    IPluginSettingsPage? SettingsPage)
+{
+    public IPreviewProvider[] PreviewProviders { get; init; } = [];
+}

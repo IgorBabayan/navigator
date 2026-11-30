@@ -18,6 +18,9 @@
     <Project Path="plugins/Navigator.Plugin.Git/Navigator.Plugin.Git.csproj" />
     <Project Path="plugins/Navigator.Plugin.CloudSync/Navigator.Plugin.CloudSync.csproj" />
     <Project Path="plugins/Navigator.Plugin.Wsl/Navigator.Plugin.Wsl.csproj" />
+    <Project Path="plugins/Navigator.Plugin.PortableDevices/Navigator.Plugin.PortableDevices.csproj" />
+    <Project Path="plugins/Navigator.Plugin.Ratings/Navigator.Plugin.Ratings.csproj" />
+    <Project Path="plugins/Navigator.Plugin.PreviewHandlers/Navigator.Plugin.PreviewHandlers.csproj" />
     <Project Path="plugins/Navigator.Plugin.WindowsSearch/Navigator.Plugin.WindowsSearch.csproj" />
     <Project Path="plugins/Navigator.Plugin.ModernMenu/Navigator.Plugin.ModernMenu.csproj" />
     <Project Path="plugins/Navigator.Plugin.DefaultFileManager/Navigator.Plugin.DefaultFileManager.csproj" />
