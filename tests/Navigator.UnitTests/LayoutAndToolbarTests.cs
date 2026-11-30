@@ -272,3 +272,29 @@ public sealed class SettingsSearchTests
         Assert.IsTrue(SettingsSearch.Find("show", Text, 2).Count <= 2);
     }
 }
+
+[TestClass]
+public sealed class CaptionButtonTests
+{
+    [TestMethod]
+    public void MainWindow_HidesFullScreenCaptionButton()
+    {
+        var xaml = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Navigator.App", "Views", "MainWindow.axaml"));
+        var style = xaml.IndexOf("WindowDrawnDecorations /template/ Button#PART_FullScreenButton", StringComparison.Ordinal);
+
+        Assert.IsTrue(style >= 0, "the full-screen caption button style is missing");
+        var end = xaml.IndexOf("</Style>", style, StringComparison.Ordinal);
+        StringAssert.Contains(xaml[style..end], "<Setter Property=\"IsVisible\" Value=\"False\" />");
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Navigator.slnx")))
+                return directory.FullName;
+        }
+
+        throw new InvalidOperationException("Repository root not found.");
+    }
+}
