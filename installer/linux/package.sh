@@ -50,14 +50,17 @@ EOF
 chmod +x "$APPDIR/AppRun"
 normalize_permissions "$APPDIR"
 
+# Pinned release, verified by hash: the upstream "continuous" tag is rebuilt in place, so it can never be pinned.
+# To upgrade: change the version and both hashes (sha256sum of each downloaded appimagetool-<arch>.AppImage).
+APPIMAGETOOL_VERSION="1.9.1"
+case "$ARCH" in
+  x86_64)  APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0" ;;
+  aarch64) APPIMAGETOOL_SHA256="f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158" ;;
+  *) echo "::error::No pinned appimagetool hash for architecture '$ARCH'"; exit 1 ;;
+esac
 TOOL="$WORK/appimagetool"
-curl -fsSL -o "$TOOL" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage"
-# The upstream "continuous" tag is rebuilt in place; pin the binary by hash via a repository variable.
-if [ -n "${APPIMAGETOOL_SHA256:-}" ]; then
-  echo "$APPIMAGETOOL_SHA256  $TOOL" | sha256sum -c -
-else
-  echo "::warning::APPIMAGETOOL_SHA256 is not set; appimagetool was not verified by hash (docs/RELEASE.md)."
-fi
+curl -fsSL -o "$TOOL" "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$ARCH.AppImage"
+echo "$APPIMAGETOOL_SHA256  $TOOL" | sha256sum -c --quiet - || { echo "::error::appimagetool $APPIMAGETOOL_VERSION ($ARCH) failed hash verification"; exit 1; }
 chmod +x "$TOOL"
 export ARCH VERSION
 "$TOOL" --appimage-extract-and-run --no-appstream "$APPDIR" "$OUT/Navigator-$VERSION-$RID.AppImage"
