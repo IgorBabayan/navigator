@@ -242,6 +242,14 @@ public sealed class PresentationTests
     }
 
     [TestMethod]
+    public void FullScreenCommand_IsNotRegistered()
+    {
+        Assert.IsNull(CommandRegistry.Find("app.fullScreen"));
+        Assert.IsFalse(CommandRegistry.All.Any(c => c.DefaultGestures.Contains("F11")));
+        Assert.IsFalse(new Localizer().HasKey("Command.FullScreen"));
+    }
+
+    [TestMethod]
     public void DefaultShortcuts_DoNotConflict()
     {
         Assert.AreEqual(0, CommandRegistry.FindConflicts(new AppSettings(), isMac: false).Count);
