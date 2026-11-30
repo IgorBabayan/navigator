@@ -97,6 +97,8 @@ public sealed partial class PaneViewModel
         LocationKind.Folder => MenuScope.Folder,
         LocationKind.Search => MenuScope.Search,
         LocationKind.Tag => MenuScope.Tag,
+        // Libraries and Gallery list real items from several folders, as search results do.
+        LocationKind.Library or LocationKind.Gallery => MenuScope.Search,
         LocationKind.Trash => MenuScope.Trash,
         LocationKind.Remote => MenuScope.Remote,
         _ => MenuScope.Home,

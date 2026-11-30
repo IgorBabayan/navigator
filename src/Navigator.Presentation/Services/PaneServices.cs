@@ -38,7 +38,8 @@ public sealed class PaneServices(
     IQuickLookService quickLook,
     IAudioPreviewPlayer audioPlayer,
     ILoggerFactory loggerFactory,
-    ItemActionServices? itemActions = null)
+    ItemActionServices? itemActions = null,
+    FrequentFolders? frequentFolders = null)
 {
     public SettingsService Settings { get; } = settings;
 
@@ -108,6 +109,9 @@ public sealed class PaneServices(
 
     /// <summary>Image, font, disk image, drive and share actions of the item menus (unsupported everywhere when absent).</summary>
     public ItemActionServices ItemActions { get; } = itemActions ?? ItemActionServices.Unsupported;
+
+    /// <summary>Folders opened most often (Quick access, the jump list); in memory only when none is given (tests).</summary>
+    public FrequentFolders Frequent { get; } = frequentFolders ?? new FrequentFolders(null);
 
     private static DirectoryListingCache FollowSettings(DirectoryListingCache cache, SettingsService settings)
     {

@@ -108,6 +108,9 @@ internal static class CompositionRoot
         services.AddSingleton(provider => new BackgroundWorkScheduler(provider.GetRequiredService<SettingsService>().Current.Performance.MaxBackgroundWorkers));
         services.AddSingleton(_ => new TagStore(new JsonFileStore<TagAssignments>(directories.TagsFile, SettingsJsonContext.Default.TagAssignments, () => new TagAssignments())));
         services.AddSingleton(_ => new RecentItems(Path.Combine(directories.ConfigDirectory, "recent.json")));
+        services.AddSingleton(_ => new FrequentFolders(Path.Combine(directories.ConfigDirectory, "frequent-folders.json")));
+        services.AddSingleton(_ => PlatformServices.CreateJumpList());
+        services.AddSingleton<JumpListUpdater>();
 
         // UI services
         services.AddSingleton<IUiDispatcher, AvaloniaDispatcher>();

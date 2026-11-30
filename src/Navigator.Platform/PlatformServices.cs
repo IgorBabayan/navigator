@@ -114,6 +114,10 @@ public static class PlatformServices
     public static ISystemFileClipboard CreateFileClipboard()
         => OperatingSystem.IsWindows() ? new DataTransfer.WindowsFileClipboard() : new DataTransfer.UnsupportedFileClipboard();
 
+    /// <summary>The taskbar jump list (Windows: pinned and frequent folders); nothing elsewhere.</summary>
+    public static IJumpList CreateJumpList()
+        => OperatingSystem.IsWindows() ? new Shell.WindowsJumpList() : UnsupportedJumpList.Instance;
+
     /// <summary>The OS context menu shown under "Show more options" (Windows Explorer's classic menu; none elsewhere).</summary>
     public static IShellMenuProvider CreateShellMenus()
         => OperatingSystem.IsWindows() ? new Shell.WindowsShellMenus() : new Shell.UnsupportedShellMenus();

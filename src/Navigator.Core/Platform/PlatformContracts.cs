@@ -54,6 +54,9 @@ public enum VolumeKind
     Optical,
     Ram,
     Unknown,
+
+    /// <summary>A phone, tablet, camera or player attached over MTP/PTP (Linux: mounted by gvfs).</summary>
+    Device,
 }
 
 public sealed record VolumeInfo(

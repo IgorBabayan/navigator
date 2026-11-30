@@ -191,6 +191,9 @@ public sealed class GeneralSettings
 
     public bool ShowHomeRecentFiles { get; set; } = true;
 
+    /// <summary>Quick access (Home) and the taskbar jump list also list the folders opened most often. Off stops recording visits.</summary>
+    public bool ShowFrequentFolders { get; set; } = true;
+
     public bool ShowOpenInNewWindowInContextMenu { get; set; } = true;
 
     public bool ShowCopyPathInContextMenu { get; set; } = true;
@@ -239,6 +242,12 @@ public sealed class SidebarSettings
 
     public bool ShowTrash { get; set; } = true;
 
+    /// <summary>Gallery: every picture and video of the Pictures folders in one view, newest first.</summary>
+    public bool ShowGallery { get; set; } = true;
+
+    /// <summary>The Libraries group (Windows): Documents, Music, Pictures, Videos and libraries the user made.</summary>
+    public bool ShowLibraries { get; set; } = true;
+
     /// <summary>The Drives tree follows the active pane, expanding down to its folder ("Expand to open folder").</summary>
     public bool ExpandTreeToCurrentFolder { get; set; }
 
@@ -277,6 +286,9 @@ public sealed class FilesAndFoldersSettings
     public bool OpenItemsWithSingleClick { get; set; }
 
     public bool DoubleClickEmptyAreaGoesUp { get; set; } = true;
+
+    /// <summary>Double-clicking a ZIP archive browses it like a folder (read-only) instead of opening it in another app.</summary>
+    public bool OpenZipAsFolder { get; set; } = true;
 
     /// <summary>Spring-loaded folders: resting a dragged item on a folder opens it (and expands it in the folder tree).</summary>
     public bool OpenFoldersOnDragHover { get; set; } = true;

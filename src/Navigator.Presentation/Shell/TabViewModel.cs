@@ -77,6 +77,8 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         LocationKind.Search => "Search",
         LocationKind.Tag => "Tag",
         LocationKind.Remote => "Server",
+        LocationKind.Library => "Library",
+        LocationKind.Gallery => "Gallery",
         _ => "Folder",
     };
 

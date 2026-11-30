@@ -20,6 +20,8 @@ public sealed class RemoteFileService(PluginHost plugins, AppDirectories directo
     public async Task<IRemoteFileSystem> ResolveAsync(RemoteAddress address, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(address);
+        if (address.Scheme == Navigator.Core.Archives.ArchiveAddress.Scheme)
+            return ArchiveFileSystem.Instance; // built in: ZIP archives browsed as folders
         if (plugins.TryGetFileSystem(address.Scheme, out var fileSystem))
             return fileSystem;
         await plugins.WhenLoaded.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -46,10 +48,20 @@ public sealed class RemoteFileService(PluginHost plugins, AppDirectories directo
         return null;
     }
 
-    /// <summary>A plugin's name for an address (e.g. "Network" for the root), or null.</summary>
+    /// <summary>A plugin's name for an address (e.g. "Network" for the root; an archive's file name for its root), or null.</summary>
     public string? TryGetDisplayName(string remote)
-        => RemoteUri.TryParse(remote, out var address) && plugins.TryGetFileSystem(address.Scheme, out var fileSystem) && fileSystem is IRemoteLocationMapper mapper
-            ? mapper.GetDisplayName(address)
+    {
+        if (!RemoteUri.TryParse(remote, out var address))
+            return null;
+        if (address.Scheme == Navigator.Core.Archives.ArchiveAddress.Scheme)
+            return ArchiveFileSystem.DisplayName(address);
+        return plugins.TryGetFileSystem(address.Scheme, out var fileSystem) && fileSystem is IRemoteLocationMapper mapper ? mapper.GetDisplayName(address) : null;
+    }
+
+    /// <summary>The local folder above an address with no parent of its own (an archive's root: the folder holding it), or null. No I/O.</summary>
+    public static string? TryGetLocalParent(string remote)
+        => RemoteUri.TryParse(remote, out var address) && address.Scheme == Navigator.Core.Archives.ArchiveAddress.Scheme
+            ? ArchiveFileSystem.LocalParent(address)
             : null;
 
     /// <summary>Lists a remote folder as <see cref="FileEntry"/> snapshots (full paths are remote addresses).</summary>

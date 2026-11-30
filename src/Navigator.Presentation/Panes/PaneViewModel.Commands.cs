@@ -75,7 +75,7 @@ public sealed partial class PaneViewModel
 
     private bool HasSelection => Selection.Count > 0;
 
-    private bool CanModifySelection => HasSelection && (IsFolder || IsSearch || _location.Kind == LocationKind.Tag);
+    private bool CanModifySelection => HasSelection && (IsFolder || _location.IsCollection);
 
     private void InitializeItemCommands()
     {
@@ -87,12 +87,12 @@ public sealed partial class PaneViewModel
             foreach (var folder in Selection.SelectedItems.Where(i => i.IsDirectory))
                 _services.Windows.OpenNewWindow(Location.FromPath(folder.FullPath));
         }, () => Selection.SelectedItems.Any(i => i.IsDirectory));
-        NewFolderCommand = new AsyncRelayCommand(() => CreateItemAsync(isDirectory: true), () => CanCreateItems || IsRemote);
+        NewFolderCommand = new AsyncRelayCommand(() => CreateItemAsync(isDirectory: true), () => CanCreateItems || IsWritableRemote);
         NewFileCommand = new AsyncRelayCommand(() => CreateItemAsync(isDirectory: false), () => CanCreateItems);
-        RenameCommand = new AsyncRelayCommand(RenameAsync, () => CanModifySelection || (IsRemote && Selection.Count == 1));
+        RenameCommand = new AsyncRelayCommand(RenameAsync, () => CanModifySelection || (IsWritableRemote && Selection.Count == 1));
         InitializeRenameCommands();
-        DeleteCommand = new AsyncRelayCommand(() => DeleteAsync(permanently: false), () => HasSelection && !IsHome);
-        DeletePermanentlyCommand = new AsyncRelayCommand(() => DeleteAsync(permanently: true), () => HasSelection && !IsHome);
+        DeleteCommand = new AsyncRelayCommand(() => DeleteAsync(permanently: false), () => HasSelection && !IsHome && !IsArchive);
+        DeletePermanentlyCommand = new AsyncRelayCommand(() => DeleteAsync(permanently: true), () => HasSelection && !IsHome && !IsArchive);
         CopyCommand = new AsyncRelayCommand(() => PutOnClipboardAsync(cut: false), () => HasSelection && !IsTrash && !IsRemote);
         CutCommand = new AsyncRelayCommand(() => PutOnClipboardAsync(cut: true), () => CanModifySelection);
         PasteCommand = new AsyncRelayCommand(PasteAsync, () => CanCreateItems);
@@ -154,6 +154,13 @@ public sealed partial class PaneViewModel
         if (item.IsDirectory)
         {
             Navigate(Location.FromPath(item.FullPath));
+            return;
+        }
+
+        // ZIP archives open as folders, as in Explorer (Settings → Files and folders can turn this off).
+        if (!item.Entry.IsRemote && ArchiveAddress.CanBrowse(item.FullPath) && _services.Settings.Current.FilesAndFolders.OpenZipAsFolder)
+        {
+            Navigate(Location.Remote(ArchiveAddress.For(item.FullPath)));
             return;
         }
 
@@ -471,7 +478,8 @@ public sealed partial class PaneViewModel
         // Local items dropped on a server folder are uploaded; server items are only copied out by Download.
         if (RemoteUri.IsRemote(destination))
         {
-            if (!sources.Any(RemoteUri.IsRemote))
+            // Archives are browsed read-only: nothing is dropped into one.
+            if (!sources.Any(RemoteUri.IsRemote) && !ArchiveAddress.TryParse(destination, out _, out _))
                 await UploadPathsAsync(sources, destination).ConfigureAwait(true);
             return;
         }

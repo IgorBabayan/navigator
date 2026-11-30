@@ -193,12 +193,21 @@ public sealed partial class LinuxDriveService : IDriveService
     public bool CanEject(VolumeInfo volume)
     {
         ArgumentNullException.ThrowIfNull(volume);
-        return volume.Kind is VolumeKind.Removable or VolumeKind.Optical && (_udisks.Value is not null || _gio.Value is not null);
+        return (volume.Kind is VolumeKind.Removable or VolumeKind.Optical && (_udisks.Value is not null || _gio.Value is not null))
+               || (volume.Kind == VolumeKind.Device && _gio.Value is not null);
     }
 
     public async Task<bool> EjectAsync(VolumeInfo volume, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(volume);
+
+        // A phone or camera is a gvfs mount, not a block device: unmounting it releases the device for other apps.
+        if (volume.Kind == VolumeKind.Device)
+        {
+            return _gio.Value is { } deviceGio
+                   && await ProcessRunner.RunWithInputCapturingAsync(deviceGio, ["mount", "-u", "--", volume.RootPath], null, CommandTimeout, cancellationToken).ConfigureAwait(false) is { ExitCode: 0 };
+        }
+
         var device = UnixMounts.FindDevice(volume.RootPath);
         if (_udisks.Value is { } udisks && device is not null)
         {

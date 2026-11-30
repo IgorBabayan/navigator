@@ -20,6 +20,12 @@ public sealed partial class PaneViewModel
 
     public bool IsRemote => _location.Kind == LocationKind.Remote;
 
+    /// <summary>Inside a ZIP archive (browsed read-only): nothing can be created, renamed, deleted or uploaded.</summary>
+    public bool IsArchive => IsRemote && _location.Path!.StartsWith(Navigator.Core.Archives.ArchiveAddress.Scheme + "://", StringComparison.Ordinal);
+
+    /// <summary>A server folder that takes changes (every plugin location except archives).</summary>
+    private bool IsWritableRemote => IsRemote && !IsArchive;
+
     public IAsyncRelayCommand DownloadCommand { get; private set; } = null!;
 
     public IAsyncRelayCommand UploadCommand { get; private set; } = null!;
@@ -27,7 +33,7 @@ public sealed partial class PaneViewModel
     private void InitializeRemoteCommands()
     {
         DownloadCommand = new AsyncRelayCommand(DownloadSelectedAsync, () => IsRemote && HasSelection);
-        UploadCommand = new AsyncRelayCommand(UploadAsync, () => IsRemote);
+        UploadCommand = new AsyncRelayCommand(UploadAsync, () => IsWritableRemote);
     }
 
     private void RaiseRemoteCommandState()

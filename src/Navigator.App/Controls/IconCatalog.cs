@@ -147,6 +147,10 @@ internal static class IconCatalog
         Tinted("DriveRemovable", MaterialIconKind.Usb, "#3B82F6");
         Tinted("DriveNetwork", MaterialIconKind.ServerNetwork, "#10B981");
         Tinted("DriveOptical", MaterialIconKind.Disc, "#64748B");
+        Tinted("DevicePhone", MaterialIconKind.Cellphone, "#8B5CF6");
+        Tinted("DeviceCamera", MaterialIconKind.Camera, "#8B5CF6");
+        Tinted("Library", MaterialIconKind.Bookshelf, "#F2B035");
+        Tinted("Gallery", MaterialIconKind.ImageMultiple, "#0EA5E9");
         Tinted("Server", MaterialIconKind.Server, "#64748B");
         Tinted("ServerSsh", MaterialIconKind.Server, "#6366F1");
         Tinted("ServerFtp", MaterialIconKind.Server, "#F59E0B");

@@ -390,6 +390,7 @@ public sealed partial class PaneViewModel
         VolumeKind.Removable => "DriveRemovable",
         VolumeKind.Network => "DriveNetwork",
         VolumeKind.Optical => "DriveOptical",
+        VolumeKind.Device => "DevicePhone",
         _ => "Drive",
     };
 }

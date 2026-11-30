@@ -63,7 +63,7 @@ public sealed partial class PaneViewModel
         ExtractFilesCommand = new AsyncRelayCommand(() => ExtractArchivesAsync(ExtractTarget.Chosen), () => ExtractCommand.CanExecute(null));
         ExtractHereCommand = new AsyncRelayCommand(() => ExtractArchivesAsync(ExtractTarget.Beside), () => ExtractCommand.CanExecute(null));
         OpenInOtherPaneCommand = new RelayCommand(OpenSelectionInOtherPane, () => !IsRemote && !IsTrash && Selection.SelectedItems is [{ IsDirectory: true }]);
-        OpenFileLocationCommand = new RelayCommand(OpenSelectionLocation, () => (IsSearch || _location.Kind == LocationKind.Tag) && Selection.Count == 1);
+        OpenFileLocationCommand = new RelayCommand(OpenSelectionLocation, () => _location.IsCollection && Selection.Count == 1);
         OpenWithApplicationCommand = new AsyncRelayCommand<OpenWithChoice>(LaunchWithAsync);
         ChooseApplicationCommand = new AsyncRelayCommand<string>(ChooseApplicationAsync);
         CompressEachCommand = new AsyncRelayCommand(CompressEachAsync, () => CanModifySelection && Selection.Count > 1);

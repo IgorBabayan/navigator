@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Navigator.Core.IO;
+using Navigator.Core.Libraries;
 using Navigator.Core.Navigation;
 using Navigator.Core.Operations;
 using Navigator.Core.Platform;
@@ -123,6 +124,7 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
 {
     private const string DrivesSectionId = "drives";
     private const string SavedSearchesSectionId = "searches";
+    private const string LibrariesSectionId = "libraries";
 
     private readonly PaneServices _services;
     private readonly PinnedFolders _pins;
@@ -342,6 +344,33 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         return FolderTree.ListSubfoldersAsync(path, filter, cancellationToken);
     }
 
+    /// <summary>The Libraries group: one entry per .library-ms file (listed on a pool thread); no files, no group.</summary>
+    private async Task LoadLibrariesAsync(SidebarSectionViewModel section, string librariesFolder)
+    {
+        var files = await Task.Run(() => LibraryFile.Enumerate(librariesFolder)).ConfigureAwait(true);
+        if (_disposed || !Sections.Contains(section))
+            return;
+        if (files.Count == 0)
+        {
+            Sections.Remove(section);
+            return;
+        }
+
+        foreach (var file in files)
+        {
+            var name = LibraryFile.NameFromFile(file);
+            var known = name switch
+            {
+                "Documents" => KnownFolder.Documents,
+                "Music" => KnownFolder.Music,
+                "Pictures" => KnownFolder.Pictures,
+                "Videos" => KnownFolder.Videos,
+                _ => (KnownFolder?)null,
+            };
+            section.Items.Add(new SidebarItemViewModel(known is { } folder ? _services.Localizer["KnownFolder." + folder] : name, known?.ToString() ?? "Library", Location.Library(file)));
+        }
+    }
+
     private IEnumerable<SidebarItemViewModel> AllItems() => TopItems.Concat(Sections.SelectMany(s => s.Items)).Concat(BottomItems);
 
     private void Rebuild()
@@ -352,6 +381,8 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
 
         TopItems.Clear();
         TopItems.Add(new SidebarItemViewModel(localizer["Location.Home"], "Home", Location.Home));
+        if (settings.ShowGallery)
+            TopItems.Add(new SidebarItemViewModel(localizer["Location.Gallery"], "Gallery", Location.Gallery));
 
         _trashItem = settings.ShowTrash && _services.Trash.IsSupported
             ? new SidebarItemViewModel(localizer[OperatingSystem.IsWindows() ? "Location.RecycleBin" : "Location.Trash"], "Trash", Location.Trash,
@@ -402,6 +433,13 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(FolderTree));
+
+        if (settings.ShowLibraries && LibraryFile.LibrariesFolder() is { } librariesFolder)
+        {
+            var libraries = new SidebarSectionViewModel(LibrariesSectionId, localizer["Sidebar.Libraries"], "Library") { IsExpanded = !collapsed.Contains(LibrariesSectionId) };
+            Sections.Add(libraries);
+            _ = LoadLibrariesAsync(libraries, librariesFolder);
+        }
 
         RebuildPluginSections(collapsed);
 

@@ -112,7 +112,11 @@
               <CheckBox Content="{c:Tr Home.QuickAccess}" IsChecked="{Binding ShowHomeQuickAccess}" />
               <CheckBox Content="{c:Tr Home.Drives}" IsChecked="{Binding ShowHomeDrives}" />
               <CheckBox Content="{c:Tr Home.Tags}" IsChecked="{Binding ShowHomeTags}" />
-              <CheckBox Content="{c:Tr Home.RecentFiles}" IsChecked="{Binding ShowHomeRecentFiles}" /></StackPanel></Border>
+              <CheckBox Content="{c:Tr Home.RecentFiles}" IsChecked="{Binding ShowHomeRecentFiles}" />
+              <Grid ColumnDefinitions="*,Auto">
+                <CheckBox Content="{c:Tr Settings.ShowFrequentFolders}" IsChecked="{Binding ShowFrequentFolders}" ToolTip.Tip="{c:Tr Settings.ShowFrequentFoldersDescription}" />
+                <Button Grid.Column="1" Classes="subtle" Content="{c:Tr Settings.ClearFrequentFolders}" Command="{Binding ClearFrequentFoldersCommand}" VerticalAlignment="Center" />
+              </Grid></StackPanel></Border>
             <TextBlock Classes="section" Text="{c:Tr Settings.ContextMenu}" />
             <Border Classes="setting"><StackPanel Spacing="4">
               <CheckBox Content="{c:Tr Command.OpenInNewWindow}" IsChecked="{Binding ShowOpenInNewWindowInContextMenu}" />
@@ -219,6 +223,7 @@
               <CheckBox Content="{c:Tr Settings.SingleClick}" IsChecked="{Binding OpenItemsWithSingleClick}" />
               <CheckBox Content="{c:Tr Settings.DoubleClickUp}" IsChecked="{Binding DoubleClickEmptyAreaGoesUp}" />
               <CheckBox Content="{c:Tr Settings.OpenFoldersOnDragHover}" IsChecked="{Binding OpenFoldersOnDragHover}" />
+              <CheckBox Content="{c:Tr Settings.OpenZipAsFolder}" IsChecked="{Binding OpenZipAsFolder}" ToolTip.Tip="{c:Tr Settings.OpenZipAsFolderDescription}" />
               <CheckBox Content="{c:Tr Settings.FolderSizes}" IsChecked="{Binding CalculateFolderSizes}" />
               <CheckBox Content="{c:Tr Settings.ConfirmDelete}" IsChecked="{Binding ConfirmDelete}" /></StackPanel></Border>
             <Border Classes="setting"><Grid ColumnDefinitions="*,Auto"><StackPanel VerticalAlignment="Center"><TextBlock Text="{c:Tr Settings.QuickLook}" /><TextBlock Classes="description" Text="{c:Tr Settings.QuickLookDescription}" TextWrapping="Wrap" /></StackPanel>
@@ -250,6 +255,8 @@
               <CheckBox Content="{c:Tr Sidebar.Network}" IsChecked="{Binding SidebarShowNetwork}" />
               <CheckBox Content="{c:Tr Sidebar.Cloud}" IsChecked="{Binding SidebarShowCloud}" />
               <CheckBox Content="{c:Tr Sidebar.Tags}" IsChecked="{Binding SidebarShowTags}" />
+              <CheckBox Content="{c:Tr Location.Gallery}" IsChecked="{Binding SidebarShowGallery}" />
+              <CheckBox Content="{c:Tr Sidebar.Libraries}" IsChecked="{Binding SidebarShowLibraries}" IsVisible="{x:Static p:SettingsViewModel.AreLibrariesSupported}" />
               <CheckBox Content="{c:Tr Location.Trash}" IsChecked="{Binding SidebarShowTrash}" /></StackPanel></Border>
           </StackPanel>
 

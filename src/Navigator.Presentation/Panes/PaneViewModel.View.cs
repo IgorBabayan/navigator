@@ -521,6 +521,13 @@ public sealed partial class PaneViewModel
             _sort = new SortOptions(preference.SortColumn, preference.SortDirection, files.ListFoldersFirst);
             _groupBy = preference.GroupBy;
         }
+        else if (_location.Kind == LocationKind.Gallery)
+        {
+            // Explorer's Gallery: large thumbnails, newest first, grouped by date.
+            _layout = FolderLayout.LargeIcons;
+            _sort = new SortOptions(SortColumn.DateModified, SortDirection.Descending, FoldersFirst: false);
+            _groupBy = GroupBy.DateModified;
+        }
         else
         {
             _layout = files.DefaultLayout;

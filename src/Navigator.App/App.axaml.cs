@@ -9,6 +9,7 @@ using Navigator.App.Infrastructure;
 using Navigator.App.Services;
 using Navigator.Core.Platform;
 using Navigator.Core.Tags;
+using Navigator.Presentation.Services;
 using Navigator.Presentation.Settings;
 using Navigator.Presentation.Updates;
 
@@ -59,6 +60,7 @@ public sealed partial class App : Application
                 update.StartBackgroundChecks();
                 StartPlugins(_services, logger);
                 _services.GetRequiredService<GlobalHotkeyController>().Start();
+                _services.GetRequiredService<JumpListUpdater>().Start();
             }, DispatcherPriority.Background);
         }
 
@@ -83,6 +85,7 @@ public sealed partial class App : Application
         try
         {
             _services.GetRequiredService<TagStore>().SaveIfDirty();
+            _services.GetRequiredService<FrequentFolders>().Flush();
             _services.GetRequiredService<SettingsService>().Dispose();
         }
         finally

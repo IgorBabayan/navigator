@@ -131,6 +131,7 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsSearch));
                 OnPropertyChanged(nameof(IsFolder));
                 OnPropertyChanged(nameof(IsRemote));
+                OnPropertyChanged(nameof(IsArchive));
                 OnPropertyChanged(nameof(CanCreateFolders));
                 OnPropertyChanged(nameof(IsBrowsingList));
                 OnPropertyChanged(nameof(Title));
@@ -154,16 +155,16 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
     public string? CurrentDirectory => IsFolder ? _location.Path : null;
 
     /// <summary>Folder that receives items dropped on the pane's empty area: a local folder or a server folder (upload).</summary>
-    public string? DropDestination => IsFolder || IsRemote ? _location.Path : null;
+    public string? DropDestination => IsFolder || IsWritableRemote ? _location.Path : null;
 
     public bool CanCreateItems => IsFolder;
 
     /// <summary>The "New" menu is available: local folders, and server folders (new folder only).</summary>
-    public bool CanCreateFolders => IsFolder || IsRemote;
+    public bool CanCreateFolders => IsFolder || IsWritableRemote;
 
     public string? ParentPath => _location.Path is not { } path ? null
         : IsFolder ? Path.GetDirectoryName(path) ?? _services.Remote.TryGetRemoteParent(path)
-        : IsRemote ? RemoteUri.GetParent(path)
+        : IsRemote ? RemoteUri.GetParent(path) ?? RemoteFileService.TryGetLocalParent(path)
         : IsSearch ? path
         : null;
 
@@ -174,6 +175,8 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
         LocationKind.Search => _services.Localizer.Format("Location.SearchResults", _location.Query),
         LocationKind.Tag => _services.Settings.Current.Tags.FirstOrDefault(t => t.Id == _location.Query)?.Name ?? _services.Localizer["Location.Tag"],
         LocationKind.Remote => _services.Remote.TryGetDisplayName(_location.Path!) ?? RemoteUri.GetName(_location.Path!),
+        LocationKind.Library => LibraryTitle,
+        LocationKind.Gallery => _services.Localizer["Location.Gallery"],
         _ => FolderDisplayName(_location.Path!),
     };
 
@@ -309,7 +312,7 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
     };
 
     /// <summary>Starts (or restarts) the pane after creation or session restore.</summary>
-    public void Start() => ApplyLocation();
+    public void Start() => ApplyLocation(countVisit: false);
 
     public void Navigate(Location location)
     {
@@ -373,7 +376,8 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
     /// <summary>The folder whose complete listing is in <see cref="_entries"/> (kept current by the monitor).</summary>
     private (string Path, EnumerationFilter Filter)? _listingToCache;
 
-    private void ApplyLocation()
+    /// <param name="countVisit">Opening a folder counts toward Frequent folders; restoring a session does not.</param>
+    private void ApplyLocation(bool countVisit = true)
     {
         CancelLoad();
         StopMonitoring();
@@ -385,7 +389,12 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
         Location = History.Current;
         // A new item still waiting to be named belongs to the folder being left (a refresh keeps it).
         if (!string.Equals(leaving, _location.Path, StringComparison.Ordinal))
+        {
             _renameWhenListed = null;
+            _library = null;
+            if (countVisit && IsFolder && _services.Settings.Current.General.ShowFrequentFolders)
+                _services.Frequent.Record(_location.Path!);
+        }
         IsEditingAddress = false;
         ErrorText = null;
         FilterText = string.Empty;
@@ -435,6 +444,12 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
                     break;
                 case LocationKind.Remote:
                     await LoadRemoteAsync(_location.Path!, token).ConfigureAwait(true);
+                    break;
+                case LocationKind.Library:
+                    await LoadLibraryAsync(_location.Path!, token).ConfigureAwait(true);
+                    break;
+                case LocationKind.Gallery:
+                    await LoadGalleryAsync(token).ConfigureAwait(true);
                     break;
             }
 
@@ -747,28 +762,37 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
         Breadcrumbs.Clear();
         if (_location.Kind is LocationKind.Folder or LocationKind.Search && _location.Path is { } path)
         {
-            var segments = PathUtil.GetSegments(path);
-            for (var i = 0; i < segments.Count; i++)
-            {
-                var name = i == 0 && segments[i].Name == "/" ? _services.Localizer["Drive.FileSystem"]
-                    : i == 0 && OperatingSystem.IsWindows() && IsDriveRoot(segments[i].FullPath) ? DriveCrumbName(segments[i].FullPath)
-                    : FolderDisplayName(segments[i].FullPath, segments[i].Name);
-                var next = i + 1 < segments.Count ? segments[i + 1].FullPath : null;
-                Breadcrumbs.Add(new BreadcrumbViewModel(name, segments[i].FullPath, i == segments.Count - 1 && !IsSearch, canExpand: true, next));
-            }
-
+            AddLocalCrumbs(path, lastIsCurrent: !IsSearch);
             if (IsSearch)
                 Breadcrumbs.Add(new BreadcrumbViewModel(Title, path, isLast: true));
         }
         else if (_location.Kind == LocationKind.Remote && _location.Path is { } remote)
         {
             var segments = RemoteUri.GetSegments(remote);
+
+            // Inside an archive the trail starts with the folders holding it: "C: › Downloads › photos.zip › 2024".
+            if (segments.Count > 0 && RemoteFileService.TryGetLocalParent(segments[0].Address) is { } archiveFolder)
+                AddLocalCrumbs(archiveFolder, lastIsCurrent: false);
             for (var i = 0; i < segments.Count; i++)
                 Breadcrumbs.Add(new BreadcrumbViewModel(_services.Remote.TryGetDisplayName(segments[i].Address) ?? segments[i].Name, segments[i].Address, i == segments.Count - 1));
         }
         else
         {
             Breadcrumbs.Add(new BreadcrumbViewModel(Title, string.Empty, isLast: true));
+        }
+    }
+
+    /// <summary>One crumb per folder of a local path; each lists its subfolders.</summary>
+    private void AddLocalCrumbs(string path, bool lastIsCurrent)
+    {
+        var segments = PathUtil.GetSegments(path);
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var name = i == 0 && segments[i].Name == "/" ? _services.Localizer["Drive.FileSystem"]
+                : i == 0 && OperatingSystem.IsWindows() && IsDriveRoot(segments[i].FullPath) ? DriveCrumbName(segments[i].FullPath)
+                : FolderDisplayName(segments[i].FullPath, segments[i].Name);
+            var following = i + 1 < segments.Count ? segments[i + 1].FullPath : null;
+            Breadcrumbs.Add(new BreadcrumbViewModel(name, segments[i].FullPath, lastIsCurrent && i == segments.Count - 1, canExpand: true, following));
         }
     }
 
