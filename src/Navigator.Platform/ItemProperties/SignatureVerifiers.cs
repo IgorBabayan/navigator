@@ -10,18 +10,6 @@ namespace Navigator.Platform.ItemProperties;
 /// <summary>Signature types shared by the verifiers.</summary>
 internal static class SignedTypes
 {
-    /// <summary>PE images: their Authenticode signature can be decoded on every OS.</summary>
-    public static readonly FrozenSet<string> PortableExecutables = new[]
-    {
-        ".exe", ".dll", ".sys", ".ocx", ".cpl", ".scr", ".drv", ".efi", ".mui", ".winmd", ".node",
-    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Other types Windows signs through subject interface packages (installers, packages, scripts, catalogs).</summary>
-    public static readonly FrozenSet<string> WindowsOther = new[]
-    {
-        ".msi", ".msp", ".msix", ".msixbundle", ".appx", ".appxbundle", ".cab", ".cat", ".ps1", ".psm1", ".psd1", ".vbs", ".js", ".wsf",
-    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>Signature decoded from the file itself, without a trust decision.</summary>
     public static SignatureVerification DecodeOnly(string path)
     {
@@ -41,7 +29,9 @@ internal static class SignedTypes
 /// <summary>Linux and others: Authenticode signatures of Windows programs are shown, but trust cannot be decided.</summary>
 public sealed class DecodingSignatureVerifier : ISignatureVerifier
 {
-    public bool CanVerify(string path) => SignedTypes.PortableExecutables.Contains(Path.GetExtension(path));
+    /// <summary>Signed PE images, recognised from their content (a renamed program still shows its signature).</summary>
+    public Task<bool> HasSignatureAsync(string path, CancellationToken cancellationToken = default)
+        => Task.Run(() => AuthenticodeReader.HasEmbeddedSignature(path), cancellationToken);
 
     public Task<SignatureVerification> VerifyAsync(string path, CancellationToken cancellationToken = default)
         => Task.Run(() => SignedTypes.DecodeOnly(path), cancellationToken);
@@ -78,10 +68,26 @@ internal sealed unsafe partial class WindowsSignatureVerifier : ISignatureVerifi
 
     private static readonly Guid GenericVerifyV2 = new("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
 
-    public bool CanVerify(string path)
+    private const uint QueryObjectFile = 1;
+    private const uint QueryContentPkcs7SignedEmbed = 1 << 10;
+    private const uint QueryFormatBinary = 2;
+
+    /// <summary>
+    /// Explorer's rule for its Digital Signatures tab: the file carries an embedded signature, located by the subject
+    /// interface package for its content (PE images, installers, cabinets, scripts, packages…). PE images are answered
+    /// from their header; nothing is hashed or verified here, so large files cost no more than small ones.
+    /// </summary>
+    public Task<bool> HasSignatureAsync(string path, CancellationToken cancellationToken = default)
+        => Task.Run(() => HasSignature(path), cancellationToken);
+
+    private static bool HasSignature(string path)
     {
-        var extension = Path.GetExtension(path);
-        return SignedTypes.PortableExecutables.Contains(extension) || SignedTypes.WindowsOther.Contains(extension);
+        if (AuthenticodeReader.HasEmbeddedSignature(path))
+            return true;
+        if (AuthenticodeReader.IsPortableExecutable(path))
+            return false;
+        fixed (char* file = path)
+            return CryptQueryObject(QueryObjectFile, file, QueryContentPkcs7SignedEmbed, QueryFormatBinary, 0, 0, 0, 0, 0, 0, 0);
     }
 
     public Task<SignatureVerification> VerifyAsync(string path, CancellationToken cancellationToken = default)
@@ -90,7 +96,6 @@ internal sealed unsafe partial class WindowsSignatureVerifier : ISignatureVerifi
     private static SignatureVerification Verify(string path)
     {
         var result = VerifyFile(path);
-        var isPe = SignedTypes.PortableExecutables.Contains(Path.GetExtension(path));
         if (result is TrustENoSignature or TrustESubjectFormUnknown or TrustEProviderUnknown)
         {
             if (VerifyCatalog(path) is { } catalog)
@@ -99,7 +104,7 @@ internal sealed unsafe partial class WindowsSignatureVerifier : ISignatureVerifi
         }
 
         EmbeddedSignature? signature = null;
-        if (isPe)
+        if (AuthenticodeReader.IsPortableExecutable(path))
         {
             try
             {
@@ -297,6 +302,10 @@ internal sealed unsafe partial class WindowsSignatureVerifier : ISignatureVerifi
         public fixed char File[260];
     }
 
+    [LibraryImport("crypt32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CryptQueryObject(uint objectType, void* obj, uint expectedContentTypes, uint expectedFormatTypes, uint flags, nint encodingType, nint contentType, nint formatType, nint store, nint message, nint context);
+
     [LibraryImport("wintrust.dll")]
     private static partial int WinVerifyTrust(nint window, Guid* action, TrustData* data);
 
@@ -333,17 +342,20 @@ internal sealed class MacSignatureVerifier : ISignatureVerifier
     private static readonly FrozenSet<string> CodeSigned = new[] { ".app", ".dylib", ".framework", ".bundle", ".kext", ".appex", ".plugin", ".xpc", ".dmg" }
         .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    public bool CanVerify(string path)
+    /// <summary>Bundles, libraries and packages codesign/pkgutil check (by name), and signed PE images (by content).</summary>
+    public Task<bool> HasSignatureAsync(string path, CancellationToken cancellationToken = default)
     {
-        var extension = Path.GetExtension(PathTrim(path));
-        return CodeSigned.Contains(extension) || extension.Equals(".pkg", StringComparison.OrdinalIgnoreCase) || SignedTypes.PortableExecutables.Contains(extension);
+        path = PathTrim(path);
+        return IsCodeSignType(Path.GetExtension(path))
+            ? Task.FromResult(true)
+            : Task.Run(() => AuthenticodeReader.HasEmbeddedSignature(path), cancellationToken);
     }
 
     public async Task<SignatureVerification> VerifyAsync(string path, CancellationToken cancellationToken = default)
     {
         path = PathTrim(path);
         var extension = Path.GetExtension(path);
-        if (SignedTypes.PortableExecutables.Contains(extension))
+        if (!IsCodeSignType(extension))
             return await Task.Run(() => SignedTypes.DecodeOnly(path), cancellationToken).ConfigureAwait(false);
 
         if (extension.Equals(".pkg", StringComparison.OrdinalIgnoreCase))
@@ -375,6 +387,9 @@ internal sealed class MacSignatureVerifier : ISignatureVerifier
     }
 
     private static string PathTrim(string path) => path.TrimEnd('/');
+
+    private static bool IsCodeSignType(string extension)
+        => CodeSigned.Contains(extension) || extension.Equals(".pkg", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>"Key=Value" (codesign) or "Key: Value" lines; repeated keys (Authority) are numbered by order.</summary>
     internal static IReadOnlyList<KeyValuePair<string, string>> ParseLines(string text, char separator)

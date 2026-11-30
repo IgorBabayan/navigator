@@ -7,12 +7,15 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Navigator.Core.Customization;
 using Navigator.Core.Documents;
+using Navigator.Core.Imaging;
+using Navigator.Core.IO;
 using Navigator.Core.Media;
 using Navigator.Core.Platform;
 using Navigator.Core.Settings;
 using Navigator.Core.Signatures;
 using Navigator.Platform.Preview;
 using Navigator.Presentation.Details;
+using Navigator.Presentation.Localization;
 using Navigator.Tests;
 
 namespace Navigator.UnitTests;
@@ -492,6 +495,34 @@ public sealed class SignatureReaderTests
         Assert.IsFalse(AuthenticodeReader.IsPortableExecutable(temp.CreateFile("text.exe", "MZ but nothing else")));
     }
 
+    [TestMethod]
+    public async Task SignatureProbe_FindsSignedProgramsByContentWhateverTheirName()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Contoso Software", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var signed = PeWithCertificate(SignedData(certificate, new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero)));
+
+        using var temp = new TempDirectory();
+        var renamed = temp.Combine("app.ico");
+        File.WriteAllBytes(renamed, signed);
+        var unsigned = temp.Combine("plain.exe");
+        File.WriteAllBytes(unsigned, PeWithCertificate(null));
+        var text = temp.CreateFile("notes.txt", "MZ but not a program");
+
+        Assert.IsTrue(AuthenticodeReader.HasEmbeddedSignature(renamed));
+        Assert.IsFalse(AuthenticodeReader.HasEmbeddedSignature(unsigned));
+        Assert.IsFalse(AuthenticodeReader.HasEmbeddedSignature(text));
+        Assert.IsFalse(AuthenticodeReader.HasEmbeddedSignature(temp.Combine("missing.exe")));
+
+        // The tab follows the content, as Explorer's does: an unsigned program has none, a renamed signed one has it.
+        var verifier = new Navigator.Platform.ItemProperties.DecodingSignatureVerifier();
+        Assert.IsTrue(await verifier.HasSignatureAsync(renamed));
+        Assert.IsFalse(await verifier.HasSignatureAsync(unsigned));
+        Assert.IsFalse(await verifier.HasSignatureAsync(text));
+        Assert.AreEqual("Contoso Software", (await verifier.VerifyAsync(renamed)).Signature?.Signer.DisplayName);
+    }
+
     private static byte[] SignedData(X509Certificate2 certificate, DateTimeOffset signingTime)
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);
@@ -703,4 +734,400 @@ public sealed class MarkdownTests
     }
 
     private static string Plain(MarkdownBlock block) => string.Concat(block.Spans.Select(s => s.Text));
+}
+
+[TestClass]
+public sealed class ImageInfoTests
+{
+    [TestMethod]
+    public void ReadsDimensionsAndDepthFromHeaders()
+    {
+        var png = new byte[33];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(png, 0);
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(8), 13);
+        "IHDR"u8.CopyTo(png.AsSpan(12));
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), 640);
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), 480);
+        png[24] = 8;
+        png[25] = 6; // RGBA
+        Assert.AreEqual(new ImageInfo("PNG", 640, 480, 32), Read(png));
+
+        var gif = MediaInfoTests.Concat("GIF89a"u8.ToArray(), [0x40, 0x01, 0xF0, 0x00, 0xF7, 0, 0]);
+        Assert.AreEqual(new ImageInfo("GIF", 320, 240, 8), Read(gif));
+
+        var bmp = new byte[54];
+        "BM"u8.CopyTo(bmp);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(14), 40);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(18), 100);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(22), -50); // top-down
+        BinaryPrimitives.WriteUInt16LittleEndian(bmp.AsSpan(28), 24);
+        Assert.AreEqual(new ImageInfo("BMP", 100, 50, 24), Read(bmp));
+
+        // SOI, an APP0 segment to skip, then SOF0: precision 8, 600 × 800, 3 components.
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x03, 0x20, 0x02, 0x58, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        Assert.AreEqual(new ImageInfo("JPEG", 600, 800, 24), Read(jpeg));
+
+        // Icon directory with 16 × 16 and 256 × 256 (stored as 0) pictures: the largest is described.
+        var ico = new byte[6 + 32];
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(2), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(4), 2);
+        ico[6] = 16;
+        ico[7] = 16;
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(6 + 6), 8);
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(22 + 6), 32);
+        Assert.AreEqual(new ImageInfo("ICO", 256, 256, 32, 2), Read(ico));
+
+        var webpLossless = MediaInfoTests.Concat("RIFF\0\0\0\0WEBPVP8L"u8.ToArray(), new byte[4], [0x2F], LittleEndian((1023u) | (767u << 14) | (1u << 28)), new byte[8]);
+        Assert.AreEqual(new ImageInfo("WebP", 1024, 768, 32), Read(webpLossless));
+
+        var webpExtended = MediaInfoTests.Concat("RIFF\0\0\0\0WEBPVP8X"u8.ToArray(), new byte[4], [0, 0, 0, 0, 0x7F, 0x07, 0x00, 0x37, 0x04, 0x00], new byte[4]);
+        Assert.AreEqual(new ImageInfo("WebP", 1920, 1080, 24), Read(webpExtended));
+
+        Assert.IsNull(Read("plain text, not a picture"u8.ToArray()));
+        Assert.IsNull(Read([0x89, 0x50]));
+        Assert.IsTrue(ImageInfoReader.IsSupported(".JPG"));
+        Assert.IsFalse(ImageInfoReader.IsSupported(".txt"));
+    }
+
+    private static ImageInfo? Read(byte[] data)
+    {
+        using var stream = new MemoryStream(data);
+        return ImageInfoReader.Read(stream);
+    }
+
+    private static byte[] LittleEndian(uint value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+}
+
+[TestClass]
+public sealed class ShortcutFileTests
+{
+    [TestMethod]
+    public void Lnk_ReadsTargetArgumentsFolderKeyWindowCommentAndIcon()
+    {
+        var info = ShortcutFileReader.ParseLink(BuildLink(@"C:\Tools\app.exe"))!;
+        Assert.IsFalse(info.IsUrl);
+        Assert.AreEqual(@"C:\Tools\app.exe", info.Target);
+        Assert.AreEqual("--fast", info.Arguments);
+        Assert.AreEqual(@"C:\Tools", info.WorkingDirectory);
+        Assert.AreEqual("My tool", info.Comment);
+        Assert.AreEqual(@"C:\Tools\app.exe,2", info.IconLocation);
+        Assert.AreEqual(ShortcutWindow.Maximized, info.Window);
+        Assert.AreEqual("Ctrl + Alt + K", ShortcutFileReader.FormatHotKey(info.HotKey));
+
+        Assert.IsNull(ShortcutFileReader.FormatHotKey(0));
+        Assert.AreEqual("Shift + F5", ShortcutFileReader.FormatHotKey((1 << 8) | 0x74));
+        Assert.IsNull(ShortcutFileReader.ParseLink("not a shortcut"u8));
+        Assert.IsNull(ShortcutFileReader.ParseLink(BuildLink(@"C:\x.exe").AsSpan(0, 0x60)));
+    }
+
+    [TestMethod]
+    public void Url_ReadsAddressAndIcon()
+    {
+        var info = ShortcutFileReader.ParseUrl("[{000214A0-0000-0000-C000-000000000046}]\r\nProp3=19,11\r\n[InternetShortcut]\r\nIDList=\r\nURL=https://example.com/\r\nIconFile=C:\\icons\\web.ico\r\nIconIndex=1\r\n")!;
+        Assert.IsTrue(info.IsUrl);
+        Assert.AreEqual("https://example.com/", info.Target);
+        Assert.AreEqual(@"C:\icons\web.ico,1", info.IconLocation);
+        Assert.IsNull(ShortcutFileReader.ParseUrl("[InternetShortcut]\r\nIconFile=a.ico\r\n"));
+        Assert.IsTrue(ShortcutFileReader.IsSupported("site.URL"));
+        Assert.IsFalse(ShortcutFileReader.IsSupported("app.exe"));
+    }
+
+    [TestMethod]
+    public async Task ShortcutTab_ShowsTheRowsExplorerShows()
+    {
+        using var temp = new TempDirectory();
+        var link = temp.Combine("tool.lnk");
+        File.WriteAllBytes(link, BuildLink(@"C:\Tools\app.exe"));
+        var localizer = new Localizer();
+        var tab = new ShortcutTabViewModel(link, localizer, CancellationToken.None);
+        Assert.IsFalse(tab.IsUrl);
+        Assert.AreEqual(localizer["Properties.Shortcut"], tab.Header);
+        await tab.EnsureLoadedAsync();
+        var rows = tab.Rows.ToDictionary(r => r.Label, r => r.Value);
+        Assert.AreEqual(@"C:\Tools\app.exe", rows[localizer["ShortcutTab.Target"]]);
+        Assert.AreEqual(@"C:\Tools", rows[localizer["ShortcutTab.StartIn"]]);
+        Assert.AreEqual("Ctrl + Alt + K", rows[localizer["ShortcutTab.HotKey"]]);
+        Assert.AreEqual(localizer["ShortcutTab.Run.Maximized"], rows[localizer["ShortcutTab.Run"]]);
+        Assert.IsTrue(tab.HasRows);
+
+        var url = temp.CreateFile("site.url", "[InternetShortcut]\r\nURL=https://example.com/\r\n");
+        var web = new ShortcutTabViewModel(url, localizer, CancellationToken.None);
+        Assert.AreEqual(localizer["Properties.WebDocument"], web.Header);
+        await web.EnsureLoadedAsync();
+        Assert.AreEqual("https://example.com/", web.Rows.Single().Value);
+
+        var broken = new ShortcutTabViewModel(temp.CreateFile("broken.lnk", "garbage"), localizer, CancellationToken.None);
+        await broken.EnsureLoadedAsync();
+        Assert.IsFalse(broken.HasRows);
+        Assert.AreEqual(localizer["ShortcutTab.Unreadable"], broken.Message);
+    }
+
+    /// <summary>A Shell Link with LinkInfo (local path) and Unicode string data, as Explorer writes it.</summary>
+    internal static byte[] BuildLink(string target)
+    {
+        var header = new byte[0x4C];
+        BinaryPrimitives.WriteInt32LittleEndian(header, 0x4C);
+        new byte[] { 0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 }.CopyTo(header, 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0x14), 0x2 | 0x4 | 0x10 | 0x20 | 0x40 | 0x80);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0x38), 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0x3C), 3);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(0x40), (ushort)(((2 | 4) << 8) | 'K'));
+
+        var volume = new byte[0x14];
+        BinaryPrimitives.WriteInt32LittleEndian(volume, 0x14);
+        var path = MediaInfoTests.Concat(Encoding.Latin1.GetBytes(target), [0]);
+        var info = new byte[0x1C];
+        var size = 0x1C + volume.Length + path.Length + 1;
+        BinaryPrimitives.WriteInt32LittleEndian(info, size);
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(4), 0x1C);
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(8), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(12), 0x1C);
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(16), 0x1C + volume.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(24), size - 1);
+        var linkInfo = MediaInfoTests.Concat(info, volume, path, [0]);
+
+        return MediaInfoTests.Concat(header, linkInfo, Text("My tool"), Text(@"C:\Tools"), Text("--fast"), Text(@"C:\Tools\app.exe"), new byte[4]);
+    }
+
+    private static byte[] Text(string value)
+    {
+        var bytes = new byte[2 + (value.Length * 2)];
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes, (ushort)value.Length);
+        Encoding.Unicode.GetBytes(value).CopyTo(bytes, 2);
+        return bytes;
+    }
+}
+
+[TestClass]
+public sealed class PreviousVersionTests
+{
+    [TestMethod]
+    public void ShadowCopyDevicesAndPathsAreRecognised()
+    {
+        Assert.IsTrue(PreviousVersionPaths.IsShadowCopyDevice("HarddiskVolumeShadowCopy12"));
+        Assert.IsFalse(PreviousVersionPaths.IsShadowCopyDevice("HarddiskVolumeShadowCopy"));
+        Assert.IsFalse(PreviousVersionPaths.IsShadowCopyDevice("HarddiskVolume3"));
+        Assert.IsFalse(PreviousVersionPaths.IsShadowCopyDevice("HarddiskVolumeShadowCopy1x"));
+
+        const string Snapshot = @"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3\";
+        Assert.AreEqual(@"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3\Users\a\report.docx", PreviousVersionPaths.MapIntoSnapshot(Snapshot, @"C:\", @"C:\Users\a\report.docx"));
+        Assert.AreEqual(@"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3\docs", PreviousVersionPaths.MapIntoSnapshot(Snapshot, @"C:\Mount\Data\", @"c:\mount\data\docs"));
+        Assert.AreEqual(@"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3\", PreviousVersionPaths.MapIntoSnapshot(Snapshot, @"C:\", @"C:\"));
+        Assert.IsNull(PreviousVersionPaths.MapIntoSnapshot(Snapshot, @"D:\", @"C:\Users\a.txt"));
+        Assert.IsNull(PreviousVersionPaths.MapIntoSnapshot(Snapshot, @"C:\Mount\Data\", @"C:\Mount\Database\a.txt"));
+    }
+
+    [TestMethod]
+    public void Versions_AreNewestFirstDistinctAndDifferFromTheCurrentItem()
+    {
+        var current = new DateTime(2026, 11, 30, 10, 0, 0, DateTimeKind.Utc);
+        var older = new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc);
+        var newer = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
+        var versions = PreviousVersionPaths.Distinct(
+            [new("s1", older, false), new("s2", newer, false), new("s3", newer, false), new("s4", current, false)],
+            current);
+        CollectionAssert.AreEqual(new[] { "s2", "s1" }, versions.Select(v => v.Path).ToArray());
+    }
+
+    [TestMethod]
+    public void RestoredCopy_IsNamedAfterTheVersionAndNeverOverwrites()
+    {
+        var modified = new DateTime(2026, 11, 30, 11, 17, 0);
+        var taken = new HashSet<string>();
+        var first = PreviousVersionPaths.RestoredCopyPath(Path.Combine("docs", "report.docx"), modified, isDirectory: false, taken.Contains);
+        Assert.AreEqual(Path.Combine("docs", "report (2026-11-30 11-17).docx"), first);
+        taken.Add(first);
+        Assert.AreEqual(Path.Combine("docs", "report (2026-11-30 11-17) (2).docx"), PreviousVersionPaths.RestoredCopyPath(Path.Combine("docs", "report.docx"), modified, false, taken.Contains));
+        Assert.AreEqual(Path.Combine("docs", "my.folder (2026-11-30 11-17)"), PreviousVersionPaths.RestoredCopyPath(Path.Combine("docs", "my.folder"), modified, isDirectory: true, _ => false));
+    }
+
+    [TestMethod]
+    public async Task Tab_ListsVersionsAndRestoresAFileAsACopy()
+    {
+        using var temp = new TempDirectory();
+        var file = temp.CreateFile("report.txt", "current");
+        var snapshot = temp.CreateFile("snapshot/report.txt", "old");
+        var modified = new DateTime(2026, 11, 2, 8, 30, 0, DateTimeKind.Utc);
+        var provider = new FakePreviousVersions(true, [new PreviousVersion(snapshot, modified, false)]);
+        var localizer = new Localizer();
+        var tab = new PreviousVersionsTabViewModel(file, isFolder: false, provider, localizer, CancellationToken.None);
+        Assert.IsFalse(tab.IsEmpty);
+
+        await tab.EnsureLoadedAsync();
+        Assert.IsTrue(tab.HasVersions);
+        Assert.IsTrue(tab.CanRestoreCopy);
+        var row = tab.Versions.Single();
+        Assert.AreEqual("report.txt", row.Name);
+
+        await tab.RestoreCopyCommand.ExecuteAsync(row);
+        var restored = PreviousVersionPaths.RestoredCopyPath(file, modified.ToLocalTime(), false, _ => false);
+        Assert.AreEqual("old", File.ReadAllText(restored));
+        Assert.AreEqual("current", File.ReadAllText(file));
+        Assert.IsTrue(tab.Message!.Contains(Path.GetFileName(restored), StringComparison.Ordinal), tab.Message);
+
+        var empty = new PreviousVersionsTabViewModel(temp.Path, isFolder: true, new FakePreviousVersions(true, []), localizer, CancellationToken.None);
+        await empty.EnsureLoadedAsync();
+        Assert.IsTrue(empty.IsEmpty);
+        Assert.IsFalse(empty.CanRestoreCopy);
+    }
+}
+
+[TestClass]
+public sealed class PropertiesTabsTests
+{
+    [TestMethod]
+    public async Task File_ShowsSecurityDetailsAndVersionsWhereTheyApply()
+    {
+        using var temp = new TempDirectory();
+        var file = temp.CreateFile("notes.txt", "hello");
+        using var model = Create(file, signed: false, permissions: true, versions: true);
+        Assert.IsTrue(model.HasDetails);
+        Assert.IsFalse(model.HasShortcut);
+        Assert.IsFalse(model.HasFolderIcon);
+
+        await model.LoadAsync();
+        Assert.IsTrue(model.HasSecurity);
+        Assert.IsTrue(model.HasPreviousVersions);
+        Assert.IsFalse(model.HasSignatures, "Explorer shows Digital signatures only for signed files");
+    }
+
+    [TestMethod]
+    public async Task SignedFile_ShowsDigitalSignatures_FatVolume_HidesSecurity()
+    {
+        using var temp = new TempDirectory();
+        var file = temp.CreateFile("app.ico", "data");
+        using var model = Create(file, signed: true, permissions: false, versions: false);
+        await model.LoadAsync();
+        Assert.IsTrue(model.HasSignatures);
+        Assert.IsFalse(model.HasSecurity);
+        Assert.IsFalse(model.HasPreviousVersions);
+    }
+
+    [TestMethod]
+    public async Task Folder_HasNoDetailsOrSignatures()
+    {
+        using var temp = new TempDirectory();
+        using var model = Create(temp.Path, signed: true, permissions: true, versions: true);
+        Assert.IsFalse(model.HasDetails);
+        Assert.IsFalse(model.HasShortcut);
+        await model.LoadAsync();
+        Assert.IsFalse(model.HasSignatures);
+        Assert.IsTrue(model.HasSecurity);
+        Assert.IsTrue(model.HasPreviousVersions);
+        Assert.IsNotNull(model.PreviousVersions);
+    }
+
+    [TestMethod]
+    public async Task Shortcuts_HaveAShortcutTab_SeveralItems_OnlyGeneral()
+    {
+        using var temp = new TempDirectory();
+        var link = temp.Combine("tool.lnk");
+        File.WriteAllBytes(link, ShortcutFileTests.BuildLink(@"C:\Tools\app.exe"));
+        using var model = Create(link, signed: false, permissions: true, versions: false);
+        Assert.IsTrue(model.HasShortcut);
+        Assert.AreEqual(new Localizer()["Properties.Shortcut"], model.ShortcutHeader);
+
+        using var several = Create(temp.CreateFile("a.txt"), signed: true, permissions: true, versions: true, temp.CreateFile("b.txt"));
+        await several.LoadAsync();
+        Assert.IsFalse(several.HasSecurity || several.HasSignatures || several.HasPreviousVersions || several.HasDetails || several.HasShortcut);
+    }
+
+    [TestMethod]
+    public async Task DefaultServices_ShowGeneralOnly()
+    {
+        using var temp = new TempDirectory();
+        using var model = new PropertiesViewModel([temp.CreateFile("a.txt")], new Localizer(), new NoOwnership());
+        await model.LoadAsync();
+        Assert.IsFalse(model.HasSecurity || model.HasSignatures || model.HasPreviousVersions);
+        Assert.IsTrue(model.HasDetails);
+    }
+
+    [TestMethod]
+    public async Task DetailsTab_DescribesPicturesAndTheFile()
+    {
+        using var temp = new TempDirectory();
+        var png = new byte[33];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(png, 0);
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(8), 13);
+        "IHDR"u8.CopyTo(png.AsSpan(12));
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), 64);
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), 32);
+        png[24] = 8;
+        png[25] = 2; // RGB
+        var path = temp.Combine("photo.png");
+        File.WriteAllBytes(path, png);
+
+        var localizer = new Localizer();
+        var tab = new DetailsTabViewModel(path, localizer, CancellationToken.None);
+        await tab.EnsureLoadedAsync();
+        Assert.AreEqual(2, tab.Sections.Count);
+        var image = tab.Sections[0];
+        Assert.AreEqual(localizer["Details.Section.Image"], image.Title);
+        var rows = image.Rows.ToDictionary(r => r.Label, r => r.Value);
+        Assert.AreEqual("64 × 32", rows[localizer["Details.Dimensions"]]);
+        Assert.AreEqual("24", rows[localizer["Media.BitDepth"]]);
+        Assert.AreEqual("PNG", rows[localizer["Media.Format"]]);
+        var file = tab.Sections[1];
+        Assert.AreEqual(localizer["Details.Section.File"], file.Title);
+        Assert.AreEqual("photo.png", file.Rows[0].Value);
+
+        // Anything else: the file section only, even when the content is not what the name says.
+        var fake = temp.CreateFile("broken.jpg", "not a jpeg");
+        var other = new DetailsTabViewModel(fake, localizer, CancellationToken.None);
+        await other.EnsureLoadedAsync();
+        Assert.AreEqual(localizer["Details.Section.File"], other.Sections.Single().Title);
+    }
+
+    private static PropertiesViewModel Create(string path, bool signed, bool permissions, bool versions, params string[] more)
+    {
+        var services = new PropertiesServices(
+            new Localizer(),
+            new NoOwnership(),
+            new FakeSecurity(permissions),
+            new FakeSignatures(signed),
+            new Navigator.Platform.ItemProperties.UnsupportedAppCompatibilityStore(),
+            new Navigator.Platform.ItemProperties.UnsupportedFolderIconService(),
+            new FakePreviousVersions(versions, []));
+        return new PropertiesViewModel([path, .. more], services, static (_, _) => Task.FromResult<string?>(null));
+    }
+
+    private sealed class NoOwnership : IFileOwnershipProvider
+    {
+        public (string? Owner, string? Group) GetOwnership(string path) => (null, null);
+    }
+
+    private sealed class FakeSecurity(bool supported) : ISecurityInfoProvider
+    {
+        public bool IsSupported(string path) => supported;
+
+        public Task<SecurityInfo> GetAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(new SecurityInfo(null, null, [], null, []));
+
+        public bool HasAdvancedEditor => false;
+
+        public bool OpenAdvancedEditor(string path) => false;
+    }
+
+    private sealed class FakeSignatures(bool signed) : ISignatureVerifier
+    {
+        public Task<bool> HasSignatureAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(signed);
+
+        public Task<SignatureVerification> VerifyAsync(string path, CancellationToken cancellationToken = default)
+            => Task.FromResult(new SignatureVerification(SignatureStatus.NotSigned, SignatureSource.Embedded, null));
+    }
+}
+
+internal sealed class FakePreviousVersions(bool supported, IReadOnlyList<PreviousVersion> versions) : IPreviousVersionsProvider
+{
+    public bool IsSupported(string path) => supported;
+
+    public Task<IReadOnlyList<PreviousVersion>> GetAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(versions);
+
+    public bool HasSystemPage => false;
+
+    public bool OpenSystemPage(string path) => false;
 }

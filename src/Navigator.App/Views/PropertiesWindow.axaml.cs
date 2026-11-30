@@ -17,7 +17,7 @@ public sealed partial class PropertiesWindow : Window
         };
     }
 
-    /// <summary>Security, signatures, compatibility and the folder icon are read only when their tab is first opened.</summary>
+    /// <summary>Every tab other than General reads its data only when it is first opened.</summary>
     private void OnTabChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (ReferenceEquals(e.Source, Tabs) && Tabs.SelectedItem is TabItem { Tag: string id } && DataContext is PropertiesViewModel model)

@@ -75,6 +75,7 @@ internal static class CompositionRoot
         services.AddSingleton(provider => PlatformServices.CreateSecurityInfo(provider.GetRequiredService<IFileOwnershipProvider>()));
         services.AddSingleton(_ => PlatformServices.CreateAppCompatibility());
         services.AddSingleton(_ => PlatformServices.CreateFolderIcons());
+        services.AddSingleton(_ => PlatformServices.CreatePreviousVersions());
         services.AddSingleton(provider => PlatformServices.CreateSystemIcons(provider.GetRequiredService<IPlatformInfo>(), provider.GetRequiredService<IKnownFolderProvider>()));
         services.AddSingleton(_ => PlatformServices.CreateShellMenus());
         services.AddSingleton(provider => new ItemActionServices(
@@ -117,7 +118,8 @@ internal static class CompositionRoot
             provider.GetRequiredService<ISecurityInfoProvider>(),
             provider.GetRequiredService<ISignatureVerifier>(),
             provider.GetRequiredService<IAppCompatibilityStore>(),
-            provider.GetRequiredService<IFolderIconService>()));
+            provider.GetRequiredService<IFolderIconService>(),
+            provider.GetRequiredService<IPreviousVersionsProvider>()));
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<ThumbnailProvider>();

@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Navigator.Core.Customization;
+using Navigator.Core.IO;
 using Navigator.Core.Platform;
 using Navigator.Core.Signatures;
 using Navigator.Presentation.Localization;
@@ -533,10 +534,206 @@ public sealed class FolderIconTabViewModel : LazyTabViewModel
     }
 }
 
+/// <summary>Details tab of files: what the file says about itself (picture, media, document, font, program) and the file system's data.</summary>
+public sealed class DetailsTabViewModel : LazyTabViewModel
+{
+    private readonly string _path;
+    private readonly Localizer _localizer;
+    private readonly CancellationToken _lifetime;
+    private IReadOnlyList<DetailSection> _sections = [];
+
+    public DetailsTabViewModel(string path, Localizer localizer, CancellationToken lifetime)
+    {
+        _path = path;
+        _localizer = localizer;
+        _lifetime = lifetime;
+    }
+
+    public IReadOnlyList<DetailSection> Sections
+    {
+        get => _sections;
+        private set => SetProperty(ref _sections, value);
+    }
+
+    protected override async Task LoadAsync()
+        => Sections = await Task.Run(() => FileDetails.Read(_path, _localizer, _lifetime), _lifetime).ConfigureAwait(true);
+}
+
+/// <summary>Shortcut tab of .lnk files ("Web document" for .url files): target, arguments, start folder, key, window, comment.</summary>
+public sealed class ShortcutTabViewModel : LazyTabViewModel
+{
+    private readonly string _path;
+    private readonly Localizer _localizer;
+    private readonly CancellationToken _lifetime;
+    private IReadOnlyList<PropertyRow> _rows = [];
+
+    public ShortcutTabViewModel(string path, Localizer localizer, CancellationToken lifetime)
+    {
+        _path = path;
+        _localizer = localizer;
+        _lifetime = lifetime;
+        IsUrl = Path.GetExtension(path).Equals(".url", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>An Internet shortcut (.url): the tab is called "Web document", as in Explorer.</summary>
+    public bool IsUrl { get; }
+
+    public string Header => _localizer[IsUrl ? "Properties.WebDocument" : "Properties.Shortcut"];
+
+    public IReadOnlyList<PropertyRow> Rows
+    {
+        get => _rows;
+        private set
+        {
+            if (SetProperty(ref _rows, value))
+                OnPropertyChanged(nameof(HasRows));
+        }
+    }
+
+    public bool HasRows => _rows.Count > 0;
+
+    protected override async Task LoadAsync()
+    {
+        ShortcutInfo? info;
+        try
+        {
+            info = await Task.Run(() => ShortcutFileReader.Read(_path), _lifetime).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Message = ex.Message;
+            return;
+        }
+
+        if (info is null)
+        {
+            Message = _localizer["ShortcutTab.Unreadable"];
+            return;
+        }
+
+        Rows = BuildRows(info);
+    }
+
+    internal List<PropertyRow> BuildRows(ShortcutInfo info)
+    {
+        var rows = new List<PropertyRow>();
+        if (info.IsUrl)
+        {
+            Add(rows, "ShortcutTab.Url", info.Target);
+        }
+        else
+        {
+            Add(rows, "ShortcutTab.Target", info.Target);
+            Add(rows, "ShortcutTab.Arguments", info.Arguments);
+            Add(rows, "ShortcutTab.StartIn", info.WorkingDirectory);
+            rows.Add(new PropertyRow(_localizer["ShortcutTab.HotKey"], ShortcutFileReader.FormatHotKey(info.HotKey) ?? _localizer["ShortcutTab.None"]));
+            rows.Add(new PropertyRow(_localizer["ShortcutTab.Run"], _localizer["ShortcutTab.Run." + info.Window]));
+            Add(rows, "ShortcutTab.Comment", info.Comment);
+        }
+
+        Add(rows, "ShortcutTab.Icon", info.IconLocation);
+        return rows;
+    }
+
+    private void Add(List<PropertyRow> rows, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            rows.Add(new PropertyRow(_localizer[key], value));
+    }
+}
+
+public sealed record PreviousVersionRow(PreviousVersion Version, string Name, string Modified);
+
+/// <summary>
+/// Previous Versions tab (Windows): the item's states kept in restore points and shadow copies. A file's version can be
+/// restored as a copy next to it; opening, comparing and restoring in place go through the system's own page.
+/// </summary>
+public sealed class PreviousVersionsTabViewModel : LazyTabViewModel
+{
+    private readonly string _path;
+    private readonly bool _isFolder;
+    private readonly IPreviousVersionsProvider _provider;
+    private readonly Localizer _localizer;
+    private readonly CancellationToken _lifetime;
+    private IReadOnlyList<PreviousVersionRow> _versions = [];
+    private bool _isLoaded;
+
+    public PreviousVersionsTabViewModel(string path, bool isFolder, IPreviousVersionsProvider provider, Localizer localizer, CancellationToken lifetime)
+    {
+        _path = path;
+        _isFolder = isFolder;
+        _provider = provider;
+        _localizer = localizer;
+        _lifetime = lifetime;
+        RestoreCopyCommand = new AsyncRelayCommand<PreviousVersionRow>(RestoreCopyAsync, row => row is not null && !_isFolder);
+        OpenSystemPageCommand = new RelayCommand(() => _provider.OpenSystemPage(_path), () => _provider.HasSystemPage);
+    }
+
+    public IReadOnlyList<PreviousVersionRow> Versions
+    {
+        get => _versions;
+        private set
+        {
+            if (SetProperty(ref _versions, value))
+            {
+                OnPropertyChanged(nameof(HasVersions));
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
+    }
+
+    public bool HasVersions => _versions.Count > 0;
+
+    /// <summary>Loaded, and nothing was found ("There are no previous versions available").</summary>
+    public bool IsEmpty => _isLoaded && _versions.Count == 0;
+
+    /// <summary>Files can be restored as a copy from here; folders through the system page.</summary>
+    public bool CanRestoreCopy => !_isFolder;
+
+    public bool HasSystemPage => _provider.HasSystemPage;
+
+    public IAsyncRelayCommand<PreviousVersionRow> RestoreCopyCommand { get; }
+
+    public IRelayCommand OpenSystemPageCommand { get; }
+
+    protected override async Task LoadAsync()
+    {
+        var versions = await _provider.GetAsync(_path, _lifetime).ConfigureAwait(true);
+        _isLoaded = true;
+        var name = Path.GetFileName(PathUtil.TrimTrailingSeparator(_path));
+        Versions = [.. versions.Select(v => new PreviousVersionRow(v, name, v.ModifiedUtc.ToLocalTime().ToString("g", _localizer.Culture)))];
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    private async Task RestoreCopyAsync(PreviousVersionRow? row)
+    {
+        if (row is null || _isFolder)
+            return;
+        try
+        {
+            var target = await Task.Run(
+                () =>
+                {
+                    var path = PreviousVersionPaths.RestoredCopyPath(_path, row.Version.ModifiedUtc.ToLocalTime(), isDirectory: false, File.Exists);
+                    File.Copy(row.Version.Path, path, overwrite: false);
+                    return path;
+                },
+                _lifetime).ConfigureAwait(true);
+            Message = _localizer.Format("PreviousVersions.Restored", Path.GetFileName(target));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Message = ex.Message;
+        }
+    }
+}
+
 // Null services for callers (and tests) that only need the General tab.
 internal sealed class NoSecurity : ISecurityInfoProvider
 {
     public static NoSecurity Instance { get; } = new();
+
+    public bool IsSupported(string path) => false;
 
     public bool HasAdvancedEditor => false;
 
@@ -549,7 +746,7 @@ internal sealed class NoSignatures : ISignatureVerifier
 {
     public static NoSignatures Instance { get; } = new();
 
-    public bool CanVerify(string path) => false;
+    public Task<bool> HasSignatureAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(false);
 
     public Task<SignatureVerification> VerifyAsync(string path, CancellationToken cancellationToken = default)
         => Task.FromResult(new SignatureVerification(SignatureStatus.NotVerified, SignatureSource.Embedded, null));
@@ -581,4 +778,18 @@ internal sealed class NoFolderIcons : IFolderIconService
     public Task<bool> SetIconAsync(string folder, string iconPath, int index, CancellationToken cancellationToken = default) => Task.FromResult(false);
 
     public Task<bool> ResetAsync(string folder, CancellationToken cancellationToken = default) => Task.FromResult(false);
+}
+
+internal sealed class NoPreviousVersions : IPreviousVersionsProvider
+{
+    public static NoPreviousVersions Instance { get; } = new();
+
+    public bool IsSupported(string path) => false;
+
+    public Task<IReadOnlyList<PreviousVersion>> GetAsync(string path, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<PreviousVersion>>([]);
+
+    public bool HasSystemPage => false;
+
+    public bool OpenSystemPage(string path) => false;
 }

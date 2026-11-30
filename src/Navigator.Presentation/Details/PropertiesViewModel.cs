@@ -63,23 +63,36 @@ public sealed record PropertiesServices(
     ISecurityInfoProvider Security,
     ISignatureVerifier Signatures,
     IAppCompatibilityStore Compatibility,
-    IFolderIconService FolderIcons);
+    IFolderIconService FolderIcons,
+    IPreviousVersionsProvider PreviousVersions);
 
 /// <summary>
-/// Properties window: General (information, folder statistics, permissions, ownership, checksums) and, where they
-/// apply to the item, Security, Digital signatures, Compatibility and Customize (folder icon). Every extra tab loads
-/// the first time it is selected, so opening Properties costs no more than before.
+/// Properties window with the tabs Explorer shows for the item:
+/// <list type="bullet">
+/// <item>files: General, Shortcut / Web document (.lnk / .url), Compatibility (programs), Digital signatures (signed
+/// files, whatever their type), Security, Details, Previous versions;</item>
+/// <item>folders: General, Security, Previous versions, Customize.</item>
+/// </list>
+/// Security is shown only where the file system keeps permissions (not FAT/exFAT), Previous versions only on volumes
+/// that can have shadow copies (Windows NTFS/ReFS), Digital signatures only when the file carries a signature. Those
+/// three are decided by one background probe started with the General tab; every tab other than General reads its
+/// data the first time it is selected, so opening Properties costs no more than before.
 /// </summary>
 public sealed class PropertiesViewModel : ObservableObject, IDisposable
 {
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Localizer _localizer;
     private readonly IFileOwnershipProvider _ownership;
+    private readonly PropertiesServices _services;
+    private readonly string? _probePath;
     private IReadOnlyList<PropertyRow> _general = [];
     private bool _isCalculating;
+    private bool _hasSecurity;
+    private bool _hasSignatures;
+    private bool _hasPreviousVersions;
 
     public PropertiesViewModel(IReadOnlyList<string> paths, Localizer localizer, IFileOwnershipProvider ownership)
-        : this(paths, new PropertiesServices(localizer, ownership, NoSecurity.Instance, NoSignatures.Instance, NoCompatibility.Instance, NoFolderIcons.Instance), static (_, _) => Task.FromResult<string?>(null))
+        : this(paths, new PropertiesServices(localizer, ownership, NoSecurity.Instance, NoSignatures.Instance, NoCompatibility.Instance, NoFolderIcons.Instance, NoPreviousVersions.Instance), static (_, _) => Task.FromResult<string?>(null))
     {
     }
 
@@ -91,6 +104,7 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
         Paths = paths;
         _localizer = localizer;
         _ownership = services.Ownership;
+        _services = services;
         Title = paths.Count == 1 ? Path.GetFileName(PathUtil.TrimTrailingSeparator(paths[0])) : localizer.Format("Status.Selected", paths.Count);
         IsSingleFile = paths.Count == 1 && File.Exists(paths[0]);
         if (IsSingleFile)
@@ -105,41 +119,87 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
 
         if (paths.Count == 1 && (IsSingleFile || isFolder))
         {
+            // Created here (cheap, nothing is read); Security, Signatures and Previous versions become visible once
+            // the probe started by LoadAsync confirms they apply.
             var path = paths[0];
+            _probePath = path;
             Security = new SecurityTabViewModel(path, isFolder, services.Security, localizer, _lifetime.Token);
-            if (services.Signatures.CanVerify(path))
+            PreviousVersions = new PreviousVersionsTabViewModel(path, isFolder, services.PreviousVersions, localizer, _lifetime.Token);
+            if (IsSingleFile)
+            {
                 Signatures = new SignaturesTabViewModel(path, services.Signatures, localizer, _lifetime.Token);
-            if (IsSingleFile && services.Compatibility.IsSupported(path))
-                Compatibility = new CompatibilityTabViewModel(path, services.Compatibility, localizer);
+                Details = new DetailsTabViewModel(path, localizer, _lifetime.Token);
+                if (ShortcutFileReader.IsSupported(path))
+                    Shortcut = new ShortcutTabViewModel(path, localizer, _lifetime.Token);
+                if (services.Compatibility.IsSupported(path))
+                    Compatibility = new CompatibilityTabViewModel(path, services.Compatibility, localizer);
+            }
+
             if (isFolder && services.FolderIcons.IsSupported)
                 FolderIcon = new FolderIconTabViewModel(path, services.FolderIcons, localizer, pickFile, _lifetime.Token);
         }
     }
 
-    public SecurityTabViewModel? Security { get; }
-
-    public SignaturesTabViewModel? Signatures { get; }
+    public ShortcutTabViewModel? Shortcut { get; }
 
     public CompatibilityTabViewModel? Compatibility { get; }
 
+    public SignaturesTabViewModel? Signatures { get; }
+
+    public SecurityTabViewModel? Security { get; }
+
+    public DetailsTabViewModel? Details { get; }
+
+    public PreviousVersionsTabViewModel? PreviousVersions { get; }
+
     public FolderIconTabViewModel? FolderIcon { get; }
 
-    public bool HasSecurity => Security is not null;
+    public bool HasShortcut => Shortcut is not null;
 
-    public bool HasSignatures => Signatures is not null;
+    /// <summary>"Shortcut", or "Web document" for Internet shortcuts.</summary>
+    public string ShortcutHeader => Shortcut?.Header ?? string.Empty;
 
     public bool HasCompatibility => Compatibility is not null;
 
+    /// <summary>The file carries a signature (decided by the probe).</summary>
+    public bool HasSignatures
+    {
+        get => _hasSignatures;
+        private set => SetProperty(ref _hasSignatures, value);
+    }
+
+    /// <summary>The item's file system keeps permissions (decided by the probe).</summary>
+    public bool HasSecurity
+    {
+        get => _hasSecurity;
+        private set => SetProperty(ref _hasSecurity, value);
+    }
+
+    public bool HasDetails => Details is not null;
+
+    /// <summary>The item's volume can keep previous versions (decided by the probe).</summary>
+    public bool HasPreviousVersions
+    {
+        get => _hasPreviousVersions;
+        private set => SetProperty(ref _hasPreviousVersions, value);
+    }
+
     public bool HasFolderIcon => FolderIcon is not null;
 
-    /// <summary>A tab became visible ("security", "signatures", "compatibility", "customize"): its data is loaded once.</summary>
+    /// <summary>
+    /// A tab became visible ("shortcut", "compatibility", "signatures", "security", "details", "versions",
+    /// "customize"): its data is loaded once.
+    /// </summary>
     public void OnTabSelected(string id)
     {
         _ = id switch
         {
-            "security" => Security?.EnsureLoadedAsync() ?? Task.CompletedTask,
-            "signatures" => Signatures?.EnsureLoadedAsync() ?? Task.CompletedTask,
+            "shortcut" => Shortcut?.EnsureLoadedAsync() ?? Task.CompletedTask,
             "compatibility" => Compatibility?.EnsureLoadedAsync() ?? Task.CompletedTask,
+            "signatures" => Signatures?.EnsureLoadedAsync() ?? Task.CompletedTask,
+            "security" => Security?.EnsureLoadedAsync() ?? Task.CompletedTask,
+            "details" => Details?.EnsureLoadedAsync() ?? Task.CompletedTask,
+            "versions" => PreviousVersions?.EnsureLoadedAsync() ?? Task.CompletedTask,
             "customize" => FolderIcon?.EnsureLoadedAsync() ?? Task.CompletedTask,
             _ => Task.CompletedTask,
         };
@@ -169,8 +229,10 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _isCalculating, value);
     }
 
+    /// <summary>Reads the General tab and, at the same time, decides which conditional tabs apply.</summary>
     public async Task LoadAsync()
     {
+        var probe = ProbeTabsAsync();
         IsCalculating = true;
         try
         {
@@ -182,6 +244,30 @@ public sealed class PropertiesViewModel : ObservableObject, IDisposable
         finally
         {
             IsCalculating = false;
+        }
+
+        await probe.ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// One background pass over the item's volume and header: whether it keeps permissions and previous versions, and
+    /// whether the file is signed. Independent of the folder size calculation, so the tabs appear at once.
+    /// </summary>
+    private async Task ProbeTabsAsync()
+    {
+        if (_probePath is not { } path)
+            return;
+        var token = _lifetime.Token;
+        try
+        {
+            var signed = Signatures is not null ? _services.Signatures.HasSignatureAsync(path, token) : Task.FromResult(false);
+            var (security, versions) = await Task.Run(() => (_services.Security.IsSupported(path), _services.PreviousVersions.IsSupported(path)), token).ConfigureAwait(true);
+            HasSecurity = security;
+            HasPreviousVersions = versions;
+            HasSignatures = await signed.ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

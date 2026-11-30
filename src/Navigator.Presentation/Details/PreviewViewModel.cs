@@ -378,7 +378,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
             var pdf = await Task.Run(() => PdfInfoReader.Read(path), token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
             if (pdf is not null)
-                Properties = [.. PdfRows(pdf), .. Properties];
+                Properties = [.. FileDetails.PdfRows(pdf, localizer), .. Properties];
             Image = await imageTask.ConfigureAwait(true);
             return;
         }
@@ -393,7 +393,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
                 var media = await Task.Run(() => MediaInfoReader.Read(path), token).ConfigureAwait(true);
                 token.ThrowIfCancellationRequested();
                 if (media is not null)
-                    Properties = [.. MediaRows(media), .. Properties];
+                    Properties = [.. FileDetails.MediaRows(media, localizer), .. Properties];
             }
 
             Image = await imageTask.ConfigureAwait(true);
@@ -407,7 +407,7 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
             token.ThrowIfCancellationRequested();
             if (document is not null)
             {
-                Properties = [.. DocumentRows(document), .. Properties];
+                Properties = [.. FileDetails.DocumentRows(document, localizer), .. Properties];
                 Text = document.IsTruncated ? document.Text + "\n…" : document.Text;
             }
 
@@ -464,75 +464,6 @@ public sealed class PreviewViewModel : ObservableObject, IDisposable
             return null;
         var text = Encoding.UTF8.GetString(span);
         return stream.Length > MaxTextBytes ? text + "\n…" : text;
-    }
-
-    private List<PropertyRow> PdfRows(PdfSummary pdf)
-    {
-        var localizer = _services.Localizer;
-        var rows = new List<PropertyRow>();
-        Add(rows, localizer["Property.Title"], pdf.Title);
-        Add(rows, localizer["Property.Author"], pdf.Author);
-        if (pdf.PageCount is { } pages)
-            rows.Add(new PropertyRow(localizer["Property.Pages"], pages.ToString("N0", localizer.Culture)));
-        Add(rows, localizer["Property.PdfVersion"], pdf.Version);
-        Add(rows, localizer["Property.Producer"], pdf.Producer);
-        if (pdf.IsEncrypted)
-            rows.Add(new PropertyRow(localizer["Property.Protection"], localizer["Property.Encrypted"]));
-        return rows;
-    }
-
-    private List<PropertyRow> MediaRows(MediaInfo media)
-    {
-        var localizer = _services.Localizer;
-        var culture = localizer.Culture;
-        var rows = new List<PropertyRow>();
-        Add(rows, localizer["Media.Title"], media.Title);
-        Add(rows, localizer["Media.Artist"], media.Artist);
-        Add(rows, localizer["Media.Album"], media.Album);
-        Add(rows, localizer["Media.Year"], media.Year);
-        Add(rows, localizer["Media.Track"], media.Track);
-        Add(rows, localizer["Media.Genre"], media.Genre);
-        if (media.Duration is { } duration)
-            rows.Add(new PropertyRow(localizer["Media.Duration"], FormatDuration(duration, culture)));
-        if (media.Width is { } width && media.Height is { } height)
-            rows.Add(new PropertyRow(localizer["Media.Resolution"], string.Create(culture, $"{width} × {height}")));
-        Add(rows, localizer["Media.VideoCodec"], media.VideoCodec);
-        Add(rows, localizer["Media.AudioCodec"], media.AudioCodec);
-        if (media.SampleRate is { } rate)
-            rows.Add(new PropertyRow(localizer["Media.SampleRate"], (rate / 1000.0).ToString("0.#", culture) + " kHz"));
-        if (media.Channels is { } channels)
-            rows.Add(new PropertyRow(localizer["Media.Channels"], channels switch { 1 => localizer["Media.Mono"], 2 => localizer["Media.Stereo"], _ => localizer.Format("Media.ChannelsValue", channels) }));
-        if (media.BitsPerSample is { } bits)
-            rows.Add(new PropertyRow(localizer["Media.BitDepth"], localizer.Format("Media.BitsValue", bits)));
-        if (media.Bitrate is { } bitrate)
-            rows.Add(new PropertyRow(localizer["Media.Bitrate"], localizer.Format("Media.BitrateValue", bitrate)));
-        Add(rows, localizer["Media.Format"], media.Format);
-        return rows;
-    }
-
-    private List<PropertyRow> DocumentRows(DocumentSummary document)
-    {
-        var localizer = _services.Localizer;
-        var culture = localizer.Culture;
-        var rows = new List<PropertyRow>();
-        Add(rows, localizer["Property.Title"], document.Title);
-        Add(rows, localizer["Property.Author"], document.Author);
-        Add(rows, localizer["Property.LastModifiedBy"], document.LastModifiedBy);
-        if (document.Pages is { } pages)
-            rows.Add(new PropertyRow(localizer["Property.Pages"], pages.ToString("N0", culture)));
-        if (document.Words is { } words)
-            rows.Add(new PropertyRow(localizer["Property.Words"], words.ToString("N0", culture)));
-        if (document.Slides is { } slides)
-            rows.Add(new PropertyRow(localizer["Property.Slides"], slides.ToString("N0", culture)));
-        if (document.Sheets is { } sheets)
-            rows.Add(new PropertyRow(localizer["Property.Sheets"], sheets.ToString("N0", culture)));
-        return rows;
-    }
-
-    private static void Add(List<PropertyRow> rows, string label, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-            rows.Add(new PropertyRow(label, value));
     }
 
     internal static string FormatDuration(TimeSpan duration, CultureInfo culture)

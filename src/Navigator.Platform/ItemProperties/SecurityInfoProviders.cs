@@ -15,6 +15,9 @@ public sealed class UnixSecurityInfoProvider(IFileOwnershipProvider ownership) :
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
     private readonly string? _getfacl = OperatingSystem.IsLinux() ? ProcessRunner.FindOnPath("getfacl") : null;
 
+    /// <summary>Every Unix item has an owner and a mode.</summary>
+    public bool IsSupported(string path) => true;
+
     public bool HasAdvancedEditor => false;
 
     public bool OpenAdvancedEditor(string path) => false;
@@ -65,6 +68,9 @@ internal sealed partial class WindowsSecurityInfoProvider : ISecurityInfoProvide
     private const uint ShopFilePath = 0x2;
 
     public bool HasAdvancedEditor => true;
+
+    /// <summary>Explorer shows the Security page only where the file system stores ACLs (NTFS, ReFS; not FAT or exFAT).</summary>
+    public bool IsSupported(string path) => WindowsVolumes.Of(path) is not { HasPermissions: false };
 
     public bool OpenAdvancedEditor(string path) => SHObjectProperties(0, ShopFilePath, path, "Security");
 
