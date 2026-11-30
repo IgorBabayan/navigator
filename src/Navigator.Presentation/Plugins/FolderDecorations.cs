@@ -106,7 +106,7 @@ public sealed class PluginColumnViewModel : ObservableObject
     public double Width
     {
         get => _width;
-        set => SetProperty(ref _width, Math.Clamp(value, 48, 1200));
+        set => SetProperty(ref _width, ColumnWidths.Coerce(value, _width));
     }
 
     public bool IsVisible

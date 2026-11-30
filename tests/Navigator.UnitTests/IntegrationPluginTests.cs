@@ -246,6 +246,26 @@ public sealed class IntegrationPluginTests
     }
 
     [TestMethod]
+    public void ColumnStrip_ResizeStaysWithinBounds()
+    {
+        using var temp = new TempDirectory();
+        var settings = new SettingsService(new SettingsStore(temp.Combine("settings.json")), NullLogger<SettingsService>.Instance);
+        var strip = new PluginColumnStrip(settings);
+        strip.Show([new FakeDecorator("git", [new PluginColumn("status", "Git status", 110)])]);
+        var column = strip.Visible[0];
+
+        strip.Resize(column, -1000);
+        Assert.AreEqual(ColumnWidths.Min, column.Width);
+        strip.Resize(column, 5000);
+        Assert.AreEqual(ColumnWidths.Max, column.Width);
+
+        var revision = strip.Revision;
+        strip.Resize(column, double.NaN);
+        Assert.AreEqual(ColumnWidths.Max, column.Width, "an unusable drag step keeps the width");
+        Assert.AreEqual(revision, strip.Revision, "and changes nothing");
+    }
+
+    [TestMethod]
     public void Settings_PluginColumnsAreBounded()
     {
         var settings = new AppSettings();

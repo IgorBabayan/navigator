@@ -45,6 +45,7 @@ public sealed partial class PaneView : UserControl
     private FileItemViewModel? _renaming;
     private bool _renameEnding;
     private long _columnsNavigatedAt;
+    private bool _resizingColumn;
 
     /// <summary>A second click this soon after a column opened belongs to the click that opened it, not to the new column.</summary>
     private const long ColumnDoubleClickGuardMilliseconds = 500;
@@ -61,6 +62,7 @@ public sealed partial class PaneView : UserControl
         {
             header.SortRequested += (_, column) => _pane?.SortByCommand.Execute(column);
             header.Resized += (sender, delta) => ResizeColumn((ColumnHeader)sender!, delta);
+            header.ResizeCompleted += (_, _) => EndColumnResize();
             header.ReorderDropped += (sender, x) => DropHeader((ColumnHeader)sender!, x);
             if (header != NameHeader)
                 header.ContextMenu = CreateHeaderMenu(header);
@@ -377,23 +379,26 @@ public sealed partial class PaneView : UserControl
         Focus();
     }
 
+    /// <summary>A grip drag step: only the shared widths change (header and realized rows follow by binding); storing waits for the release.</summary>
     private void ResizeColumn(ColumnHeader header, double delta)
     {
-        if (header == NameHeader)
-            Columns.NameWidth += delta;
-        else if (header == ModifiedHeader)
-            Columns.ModifiedWidth += delta;
-        else if (header == TypeHeader)
-            Columns.TypeWidth += delta;
-        else if (header == SizeHeader)
-            Columns.SizeWidth += delta;
-        else if (header == CreatedHeader)
-            Columns.CreatedWidth += delta;
-        else if (header == TagsHeader)
-            Columns.TagsWidth += delta;
+        _resizingColumn = true;
+        Columns.Resize(header.ColumnId, delta);
     }
 
-    private void SaveColumns() => _services.Settings.Update("columns", s => s.FilesAndFolders.Columns = Columns.ToSettings());
+    private void EndColumnResize()
+    {
+        if (!_resizingColumn)
+            return;
+        _resizingColumn = false;
+        SaveColumns();
+    }
+
+    private void SaveColumns()
+    {
+        if (!_resizingColumn)
+            _services.Settings.Update("columns", s => s.FilesAndFolders.Columns = Columns.ToSettings());
+    }
 
     // ── Pointer: activation, selection, rubber band, drag & drop ──
 
