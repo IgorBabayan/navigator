@@ -224,6 +224,10 @@ public static class PlatformServices
     public static IAppCompatibilityStore CreateAppCompatibility()
         => OperatingSystem.IsWindows() ? new WindowsAppCompatibilityStore() : new UnsupportedAppCompatibilityStore();
 
+    /// <summary>Previous versions of files and folders (volume shadow copies; Windows only).</summary>
+    public static IPreviousVersionsProvider CreatePreviousVersions()
+        => OperatingSystem.IsWindows() ? new WindowsPreviousVersionsProvider() : new UnsupportedPreviousVersionsProvider();
+
     /// <summary>Custom folder icons as the platform's file manager shows them.</summary>
     public static IFolderIconService CreateFolderIcons()
     {

@@ -272,3 +272,53 @@ public sealed class SettingsSearchTests
         Assert.IsTrue(SettingsSearch.Find("show", Text, 2).Count <= 2);
     }
 }
+
+[TestClass]
+public sealed class CaptionButtonTests
+{
+    private const string FullScreenButtonSelector = "WindowDrawnDecorations /template/ Button#PART_FullScreenButton";
+
+    [TestMethod]
+    public void AppTheme_CollapsesFullScreenCaptionButton()
+    {
+        var style = FullScreenButtonStyle();
+
+        StringAssert.Contains(style, "<Setter Property=\"Width\" Value=\"0\" />");
+        StringAssert.Contains(style, "<Setter Property=\"MinWidth\" Value=\"0\" />");
+        StringAssert.Contains(style, "<Setter Property=\"Opacity\" Value=\"0\" />");
+        StringAssert.Contains(style, "<Setter Property=\"IsHitTestVisible\" Value=\"False\" />");
+    }
+
+    [TestMethod]
+    public void AppTheme_DoesNotHideFullScreenCaptionButtonWithIsVisible()
+    {
+        // A style-set IsVisible=False keeps the button's width in the caption panel: an empty gap right of Close.
+        Assert.IsFalse(FullScreenButtonStyle().Contains("Property=\"IsVisible\"", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void MainWindow_DoesNotStyleCaptionButtons()
+        => Assert.IsFalse(ReadAppFile("Views", "MainWindow.axaml").Contains(FullScreenButtonSelector, StringComparison.Ordinal));
+
+    private static string FullScreenButtonStyle()
+    {
+        var xaml = ReadAppFile("Theme", "Controls.axaml");
+        var start = xaml.IndexOf(FullScreenButtonSelector, StringComparison.Ordinal);
+        Assert.IsTrue(start >= 0, "the full-screen caption button style is missing");
+        return xaml[start..xaml.IndexOf("</Style>", start, StringComparison.Ordinal)];
+    }
+
+    private static string ReadAppFile(params string[] path)
+        => File.ReadAllText(Path.Combine([RepositoryRoot(), "src", "Navigator.App", .. path]));
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Navigator.slnx")))
+                return directory.FullName;
+        }
+
+        throw new InvalidOperationException("Repository root not found.");
+    }
+}

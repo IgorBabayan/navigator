@@ -18,7 +18,7 @@
       <TextBlock Classes="title" Text="{Binding Title}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380" />
     </StackPanel>
 
-    <!-- Tabs other than General appear only where they apply and load the first time they are selected. -->
+    <!-- Explorer's tabs, in Explorer's order. Tabs other than General appear only where they apply and load the first time they are selected. -->
     <TabControl x:Name="Tabs" Margin="16,0" SelectionChanged="OnTabChanged">
       <TabItem Header="{c:Tr Properties.General}" Tag="general">
         <ScrollViewer>
@@ -56,6 +56,145 @@
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
+      </TabItem>
+
+      <!-- ── Shortcut / Web document (.lnk, .url) ─────────── -->
+      <TabItem Header="{Binding ShortcutHeader}" Tag="shortcut" IsVisible="{Binding HasShortcut}">
+        <Panel DataContext="{Binding Shortcut}">
+        <ScrollViewer x:DataType="d:ShortcutTabViewModel">
+          <StackPanel Margin="8,12" Spacing="12">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            <Border Classes="card" IsVisible="{Binding HasRows}">
+              <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="d:PropertyRow">
+                    <Grid ColumnDefinitions="140,*" Margin="0,4">
+                      <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Top" />
+                      <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <TextBlock Classes="caption" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
+          </StackPanel>
+        </ScrollViewer>
+        </Panel>
+      </TabItem>
+
+      <!-- ── Compatibility (Windows programs) ─────────────── -->
+      <TabItem Header="{c:Tr Properties.Compatibility}" Tag="compatibility" IsVisible="{Binding HasCompatibility}">
+        <Panel DataContext="{Binding Compatibility}">
+        <ScrollViewer x:DataType="d:CompatibilityTabViewModel">
+          <StackPanel Margin="8,12" Spacing="12">
+            <TextBlock Classes="caption" Text="{c:Tr Compatibility.Description}" TextWrapping="Wrap" />
+            <Border Classes="card">
+              <StackPanel Spacing="8">
+                <CheckBox Content="{c:Tr Compatibility.UseMode}" IsChecked="{Binding UseCompatibilityMode}" />
+                <ComboBox Margin="28,0,0,0" MinWidth="260" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" IsEnabled="{Binding UseCompatibilityMode}" />
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="section" Text="{c:Tr Compatibility.Settings}" />
+            <Border Classes="card">
+              <StackPanel Spacing="8">
+                <CheckBox Content="{c:Tr Compatibility.ReducedColor}" IsChecked="{Binding UseReducedColor}" />
+                <ComboBox Margin="28,0,0,0" MinWidth="220" ItemsSource="{Binding ColorModes}" SelectedItem="{Binding ColorMode}" IsEnabled="{Binding UseReducedColor}" />
+                <CheckBox Content="{c:Tr Compatibility.Resolution}" IsChecked="{Binding Resolution640x480}" />
+                <CheckBox Content="{c:Tr Compatibility.Fullscreen}" IsChecked="{Binding DisableFullscreenOptimizations}" />
+                <CheckBox Content="{c:Tr Compatibility.Admin}" IsChecked="{Binding RunAsAdministrator}" />
+                <CheckBox IsChecked="{Binding OverrideDpi}">
+                  <TextBlock Text="{c:Tr Compatibility.OverrideDpi}" TextWrapping="Wrap" />
+                </CheckBox>
+                <ComboBox Margin="28,0,0,0" MinWidth="220" ItemsSource="{Binding DpiOptions}" SelectedItem="{Binding Dpi}" IsEnabled="{Binding OverrideDpi}" />
+              </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Content="{c:Tr Compatibility.Reset}" Command="{Binding ResetCommand}" />
+              <Button Classes="accent" Content="{c:Tr Compatibility.Apply}" Command="{Binding ApplyCommand}" />
+            </StackPanel>
+            <TextBlock Classes="caption" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
+          </StackPanel>
+        </ScrollViewer>
+        </Panel>
+      </TabItem>
+
+      <!-- ── Digital signatures ───────────────────────────── -->
+      <TabItem Header="{c:Tr Properties.Signatures}" Tag="signatures" IsVisible="{Binding HasSignatures}">
+        <Panel DataContext="{Binding Signatures}">
+        <ScrollViewer x:DataType="d:SignaturesTabViewModel">
+          <StackPanel Margin="8,12" Spacing="12">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            <Border Classes="card" IsVisible="{Binding IsLoaded}">
+              <Grid ColumnDefinitions="Auto,*">
+                <c:IconView Kind="{Binding StatusIconKey}" Width="32" Height="32" VerticalAlignment="Top"
+                            Classes.tone-success="{Binding Tone, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Success}"
+                            Classes.tone-warning="{Binding Tone, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Warning}"
+                            Classes.tone-error="{Binding Tone, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Error}" />
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="4">
+                  <TextBlock Classes="subtitle" Text="{Binding StatusText}" TextWrapping="Wrap" />
+                  <TextBlock Classes="caption" Text="{Binding StatusDescription}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding HasSigner}">
+              <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                <TextBlock Classes="caption" Text="{c:Tr Signature.Signer}" />
+                <SelectableTextBlock Grid.Column="1" Text="{Binding Signer}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="1" Classes="caption" Text="{c:Tr Signature.Issuer}" Margin="0,6,0,0" />
+                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Issuer}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="2" Classes="caption" Text="{c:Tr Signature.Time}" Margin="0,6,0,0" />
+                <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SigningTime}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="3" Classes="caption" Text="{c:Tr Signature.Validity}" Margin="0,6,0,0" />
+                <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Validity}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="4" Classes="caption" Text="{c:Tr Signature.Digest}" Margin="0,6,0,0" />
+                <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DigestAlgorithm}" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="5" Classes="caption" Text="{c:Tr Signature.Serial}" Margin="0,6,0,0" />
+                <SelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SerialNumber}" TextWrapping="Wrap" FontSize="{DynamicResource Font.Caption}" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="6" Classes="caption" Text="{c:Tr Signature.Thumbprint}" Margin="0,6,0,0" />
+                <SelectableTextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Thumbprint}" TextWrapping="Wrap" FontSize="{DynamicResource Font.Caption}" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="7" Classes="caption" Text="{c:Tr Signature.SourceLabel}" Margin="0,6,0,0" />
+                <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,6,0,0">
+                  <SelectableTextBlock Text="{Binding Source}" TextWrapping="Wrap" />
+                  <TextBlock Classes="caption" Text="{Binding NestedSignaturesText}" IsVisible="{Binding HasNestedSignatures}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <StackPanel Spacing="8" IsVisible="{Binding HasChain}">
+              <TextBlock Classes="section" Text="{c:Tr Signature.Chain}" />
+              <Border Classes="card">
+                <ItemsControl ItemsSource="{Binding Chain}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="d:CertificateRow">
+                      <StackPanel Margin="0,4">
+                        <SelectableTextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption" Text="{Binding Validity}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="8" IsVisible="{Binding HasDetails}">
+              <TextBlock Classes="section" Text="{c:Tr Signature.Details}" />
+              <Border Classes="card">
+                <ItemsControl ItemsSource="{Binding Details}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="d:PropertyRow">
+                      <Grid ColumnDefinitions="140,*" Margin="0,3">
+                        <TextBlock Classes="caption" Text="{Binding Label}" TextWrapping="Wrap" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+        </Panel>
       </TabItem>
 
       <!-- ── Security ─────────────────────────────────────── -->
@@ -152,115 +291,67 @@
         </Panel>
       </TabItem>
 
-      <!-- ── Digital signatures ───────────────────────────── -->
-      <TabItem Header="{c:Tr Properties.Signatures}" Tag="signatures" IsVisible="{Binding HasSignatures}">
-        <Panel DataContext="{Binding Signatures}">
-        <ScrollViewer x:DataType="d:SignaturesTabViewModel">
+      <!-- ── Details (files) ──────────────────────────────── -->
+      <TabItem Header="{c:Tr Properties.Details}" Tag="details" IsVisible="{Binding HasDetails}">
+        <Panel DataContext="{Binding Details}">
+        <ScrollViewer x:DataType="d:DetailsTabViewModel">
           <StackPanel Margin="8,12" Spacing="12">
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
-            <Border Classes="card" IsVisible="{Binding IsLoaded}">
-              <Grid ColumnDefinitions="Auto,*">
-                <c:IconView Kind="{Binding StatusIconKey}" Width="32" Height="32" VerticalAlignment="Top"
-                            Classes.tone-success="{Binding Tone, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Success}"
-                            Classes.tone-warning="{Binding Tone, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Warning}"
-                            Classes.tone-error="{Binding Tone, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Error}" />
-                <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="4">
-                  <TextBlock Classes="subtitle" Text="{Binding StatusText}" TextWrapping="Wrap" />
-                  <TextBlock Classes="caption" Text="{Binding StatusDescription}" TextWrapping="Wrap" />
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <Border Classes="card" IsVisible="{Binding HasSigner}">
-              <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-                <TextBlock Classes="caption" Text="{c:Tr Signature.Signer}" />
-                <SelectableTextBlock Grid.Column="1" Text="{Binding Signer}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                <TextBlock Grid.Row="1" Classes="caption" Text="{c:Tr Signature.Issuer}" Margin="0,6,0,0" />
-                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Issuer}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                <TextBlock Grid.Row="2" Classes="caption" Text="{c:Tr Signature.Time}" Margin="0,6,0,0" />
-                <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SigningTime}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                <TextBlock Grid.Row="3" Classes="caption" Text="{c:Tr Signature.Validity}" Margin="0,6,0,0" />
-                <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Validity}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                <TextBlock Grid.Row="4" Classes="caption" Text="{c:Tr Signature.Digest}" Margin="0,6,0,0" />
-                <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DigestAlgorithm}" Margin="0,6,0,0" />
-                <TextBlock Grid.Row="5" Classes="caption" Text="{c:Tr Signature.Serial}" Margin="0,6,0,0" />
-                <SelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SerialNumber}" TextWrapping="Wrap" FontSize="{DynamicResource Font.Caption}" Margin="0,6,0,0" />
-                <TextBlock Grid.Row="6" Classes="caption" Text="{c:Tr Signature.Thumbprint}" Margin="0,6,0,0" />
-                <SelectableTextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Thumbprint}" TextWrapping="Wrap" FontSize="{DynamicResource Font.Caption}" Margin="0,6,0,0" />
-                <TextBlock Grid.Row="7" Classes="caption" Text="{c:Tr Signature.SourceLabel}" Margin="0,6,0,0" />
-                <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,6,0,0">
-                  <SelectableTextBlock Text="{Binding Source}" TextWrapping="Wrap" />
-                  <TextBlock Classes="caption" Text="{Binding NestedSignaturesText}" IsVisible="{Binding HasNestedSignatures}" />
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <StackPanel Spacing="8" IsVisible="{Binding HasChain}">
-              <TextBlock Classes="section" Text="{c:Tr Signature.Chain}" />
-              <Border Classes="card">
-                <ItemsControl ItemsSource="{Binding Chain}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="d:CertificateRow">
-                      <StackPanel Margin="0,4">
-                        <SelectableTextBlock Text="{Binding Name}" TextWrapping="Wrap" />
-                        <TextBlock Classes="caption" Text="{Binding Validity}" />
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Border>
-            </StackPanel>
-
-            <StackPanel Spacing="8" IsVisible="{Binding HasDetails}">
-              <TextBlock Classes="section" Text="{c:Tr Signature.Details}" />
-              <Border Classes="card">
-                <ItemsControl ItemsSource="{Binding Details}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="d:PropertyRow">
-                      <Grid ColumnDefinitions="140,*" Margin="0,3">
-                        <TextBlock Classes="caption" Text="{Binding Label}" TextWrapping="Wrap" />
-                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Border>
-            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Sections}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="d:DetailSection">
+                  <StackPanel Spacing="8" Margin="0,0,0,12">
+                    <TextBlock Classes="section" Text="{Binding Title}" />
+                    <Border Classes="card">
+                      <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="d:PropertyRow">
+                            <Grid ColumnDefinitions="140,*" Margin="0,4">
+                              <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Top" TextWrapping="Wrap" />
+                              <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Border>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </ScrollViewer>
         </Panel>
       </TabItem>
 
-      <!-- ── Compatibility (Windows programs) ─────────────── -->
-      <TabItem Header="{c:Tr Properties.Compatibility}" Tag="compatibility" IsVisible="{Binding HasCompatibility}">
-        <Panel DataContext="{Binding Compatibility}">
-        <ScrollViewer x:DataType="d:CompatibilityTabViewModel">
+      <!-- ── Previous versions (Windows shadow copies) ────── -->
+      <TabItem Header="{c:Tr Properties.PreviousVersions}" Tag="versions" IsVisible="{Binding HasPreviousVersions}">
+        <Panel DataContext="{Binding PreviousVersions}">
+        <ScrollViewer x:DataType="d:PreviousVersionsTabViewModel">
           <StackPanel Margin="8,12" Spacing="12">
-            <TextBlock Classes="caption" Text="{c:Tr Compatibility.Description}" TextWrapping="Wrap" />
-            <Border Classes="card">
-              <StackPanel Spacing="8">
-                <CheckBox Content="{c:Tr Compatibility.UseMode}" IsChecked="{Binding UseCompatibilityMode}" />
-                <ComboBox Margin="28,0,0,0" MinWidth="260" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" IsEnabled="{Binding UseCompatibilityMode}" />
-              </StackPanel>
+            <TextBlock Classes="caption" Text="{c:Tr PreviousVersions.Description}" TextWrapping="Wrap" />
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+            <Border Classes="card" IsVisible="{Binding HasVersions}">
+              <ItemsControl ItemsSource="{Binding Versions}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="d:PreviousVersionRow">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption" Text="{Binding Modified}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="subtle" VerticalAlignment="Center" Content="{c:Tr PreviousVersions.RestoreCopy}"
+                              IsVisible="{Binding $parent[ItemsControl].((d:PreviousVersionsTabViewModel)DataContext).CanRestoreCopy}"
+                              Command="{Binding $parent[ItemsControl].((d:PreviousVersionsTabViewModel)DataContext).RestoreCopyCommand}" CommandParameter="{Binding}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </Border>
-            <TextBlock Classes="section" Text="{c:Tr Compatibility.Settings}" />
-            <Border Classes="card">
-              <StackPanel Spacing="8">
-                <CheckBox Content="{c:Tr Compatibility.ReducedColor}" IsChecked="{Binding UseReducedColor}" />
-                <ComboBox Margin="28,0,0,0" MinWidth="220" ItemsSource="{Binding ColorModes}" SelectedItem="{Binding ColorMode}" IsEnabled="{Binding UseReducedColor}" />
-                <CheckBox Content="{c:Tr Compatibility.Resolution}" IsChecked="{Binding Resolution640x480}" />
-                <CheckBox Content="{c:Tr Compatibility.Fullscreen}" IsChecked="{Binding DisableFullscreenOptimizations}" />
-                <CheckBox Content="{c:Tr Compatibility.Admin}" IsChecked="{Binding RunAsAdministrator}" />
-                <CheckBox IsChecked="{Binding OverrideDpi}">
-                  <TextBlock Text="{c:Tr Compatibility.OverrideDpi}" TextWrapping="Wrap" />
-                </CheckBox>
-                <ComboBox Margin="28,0,0,0" MinWidth="220" ItemsSource="{Binding DpiOptions}" SelectedItem="{Binding Dpi}" IsEnabled="{Binding OverrideDpi}" />
-              </StackPanel>
-            </Border>
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-              <Button Content="{c:Tr Compatibility.Reset}" Command="{Binding ResetCommand}" />
-              <Button Classes="accent" Content="{c:Tr Compatibility.Apply}" Command="{Binding ApplyCommand}" />
-            </StackPanel>
+            <TextBlock Text="{c:Tr PreviousVersions.Empty}" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasSystemPage}">
+              <TextBlock Classes="caption" Text="{c:Tr PreviousVersions.OpenDescription}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Margin="12,0,0,0" Content="{c:Tr PreviousVersions.Open}" Command="{Binding OpenSystemPageCommand}" />
+            </Grid>
             <TextBlock Classes="caption" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
           </StackPanel>
         </ScrollViewer>

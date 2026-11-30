@@ -70,6 +70,28 @@ public static class AuthenticodeReader
         }
     }
 
+    /// <summary>
+    /// True when the file is a PE image (whatever its name) whose certificate table holds a PKCS #7 signature. Reads a
+    /// few header bytes only; the signature is neither decoded nor verified.
+    /// </summary>
+    public static bool HasEmbeddedSignature(string path)
+    {
+        try
+        {
+            using var stream = Open(path);
+            if (TryLocateCertificateTable(stream, out var offset, out var size) is not true || size < 8 || offset + size > stream.Length)
+                return false;
+            Span<byte> header = stackalloc byte[8];
+            stream.Position = offset;
+            stream.ReadExactly(header);
+            return BinaryPrimitives.ReadUInt16LittleEndian(header[6..]) == 2 && BinaryPrimitives.ReadInt32LittleEndian(header) > 8;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The PKCS #7 SignedData of a signed PE file; null when it is not a PE file or carries no signature.</summary>
     public static byte[]? ReadSignatureBlob(string path)
     {

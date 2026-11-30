@@ -120,8 +120,11 @@ public sealed record SignatureVerification(
 /// <summary>Digital signatures of programs: WinVerifyTrust on Windows, codesign on macOS, decoding only elsewhere.</summary>
 public interface ISignatureVerifier
 {
-    /// <summary>Whether a Signatures tab makes sense for the item. Decided from the name only.</summary>
-    bool CanVerify(string path);
+    /// <summary>
+    /// Whether the item carries a signature, so the Digital signatures tab is shown (Explorer shows it only for signed
+    /// files, whatever their name). Cheap: the signature is located, not verified.
+    /// </summary>
+    Task<bool> HasSignatureAsync(string path, CancellationToken cancellationToken = default);
 
     Task<SignatureVerification> VerifyAsync(string path, CancellationToken cancellationToken = default);
 }
@@ -167,6 +170,12 @@ public sealed record SecurityInfo(
 
 public interface ISecurityInfoProvider
 {
+    /// <summary>
+    /// Whether the item's file system keeps permissions (Windows: NTFS/ReFS, not FAT or exFAT), so the Security tab is
+    /// shown. May query the volume: call it off the UI thread.
+    /// </summary>
+    bool IsSupported(string path);
+
     Task<SecurityInfo> GetAsync(string path, CancellationToken cancellationToken = default);
 
     /// <summary>True where the OS has its own permissions editor (Windows "Security" page).</summary>
@@ -207,4 +216,23 @@ public interface IFolderIconService
     Task<bool> SetIconAsync(string folder, string iconPath, int index, CancellationToken cancellationToken = default);
 
     Task<bool> ResetAsync(string folder, CancellationToken cancellationToken = default);
+}
+
+/// <summary>An earlier state of a file or folder kept by the system (a volume shadow copy on Windows).</summary>
+/// <param name="Path">Where that state can be read.</param>
+public sealed record PreviousVersion(string Path, DateTime ModifiedUtc, bool IsDirectory);
+
+/// <summary>Previous versions of files and folders (Explorer's "Previous Versions" tab; Windows only).</summary>
+public interface IPreviousVersionsProvider
+{
+    /// <summary>Whether the item's volume can keep previous versions. May query the volume: call it off the UI thread.</summary>
+    bool IsSupported(string path);
+
+    /// <summary>The item's earlier versions, newest first, without those identical to the current item.</summary>
+    Task<IReadOnlyList<PreviousVersion>> GetAsync(string path, CancellationToken cancellationToken = default);
+
+    /// <summary>True where the OS has its own Previous Versions page (open, compare and restore in place).</summary>
+    bool HasSystemPage { get; }
+
+    bool OpenSystemPage(string path);
 }

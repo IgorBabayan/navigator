@@ -1133,9 +1133,6 @@ public sealed partial class MainWindow : Window
                 SearchBox.Focus();
                 SearchBox.SelectAll();
                 break;
-            case "app.fullScreen":
-                WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
-                break;
             case "view.filter":
                 if (this.FindDescendantOfType<PaneView>() is { } pane)
                     pane.FocusFilter();
