@@ -503,4 +503,36 @@ public sealed class PaneListingTests
         // Same instances in the same order: no re-sort and no new view models (keeps selection and thumbnails).
         CollectionAssert.AreEqual(sorted.Where((_, i) => i % 3 == 0).ToList(), kept);
     }
+
+    [TestMethod]
+    public void ResolveListed_NothingRequested_ReturnsEmptyList()
+    {
+        // A copy that failed (source locked by another process) transfers nothing; selecting it must not throw.
+        var byPath = Items(3).ToDictionary(i => i.FullPath, PathUtil.Comparer);
+
+        var models = PaneViewModel.ResolveListed([], byPath);
+
+        Assert.IsNotNull(models);
+        Assert.AreEqual(0, models.Count);
+    }
+
+    [TestMethod]
+    public void ResolveListed_AllListed_ReturnsModelsInRequestOrder()
+    {
+        var items = Items(5);
+        var byPath = items.ToDictionary(i => i.FullPath, PathUtil.Comparer);
+
+        var models = PaneViewModel.ResolveListed([items[3].FullPath, items[1].FullPath], byPath);
+
+        CollectionAssert.AreEqual(new[] { items[3], items[1] }, models);
+    }
+
+    [TestMethod]
+    public void ResolveListed_SomeNotListedYet_ReturnsNull()
+    {
+        var items = Items(2);
+        var byPath = items.ToDictionary(i => i.FullPath, PathUtil.Comparer);
+
+        Assert.IsNull(PaneViewModel.ResolveListed([items[0].FullPath, items[0].FullPath + ".missing"], byPath));
+    }
 }
