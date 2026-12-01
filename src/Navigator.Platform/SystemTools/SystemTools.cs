@@ -63,19 +63,31 @@ internal sealed partial class WindowsSystemTools : IDriveTools, IItemVerbs
         return done.Task;
     }
 
-    /// <summary>The file type registers the verb (HKCR\&lt;type&gt;\shell\&lt;verb&gt;); read once per type.</summary>
+    /// <summary>
+    /// The file type registers the verb (HKCR\&lt;type&gt;\shell\&lt;verb&gt;); read once per type. A failed lookup
+    /// only hides the menu entry: it never takes the context menu down with it.
+    /// </summary>
     private static bool HasVerb(string path, string verb)
     {
         var extension = Path.GetExtension(path);
         if (extension.Length == 0)
             return false;
-        return VerbCache.GetOrAdd((extension.ToLowerInvariant(), verb), static key =>
+        return VerbCache.GetOrAdd((extension.ToLowerInvariant(), verb), static key => QueryVerb(key.Extension, key.Verb));
+    }
+
+    private static unsafe bool QueryVerb(string extension, string verb)
+    {
+        uint length = 0;
+        try
         {
-            uint length = 0;
-            // ASSOCSTR_COMMAND with the verb: S_FALSE/E_POINTER with a length when the command exists.
-            var result = AssocQueryString(0x400 /* ASSOCF_INIT_IGNOREUNKNOWN */, 1 /* ASSOCSTR_COMMAND */, key.Extension, key.Verb, null, ref length);
+            // ASSOCSTR_COMMAND with the verb and no buffer: S_OK/S_FALSE with the required length when the command exists.
+            var result = AssocQueryStringW(0x400 /* ASSOCF_INIT_IGNOREUNKNOWN */, 1 /* ASSOCSTR_COMMAND */, extension, verb, null, &length);
             return result is 0 or 1 && length > 0;
-        });
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return false;
+        }
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Extension, string Verb), bool> VerbCache = new();
@@ -83,8 +95,9 @@ internal sealed partial class WindowsSystemTools : IDriveTools, IItemVerbs
     [LibraryImport("shell32.dll")]
     private static partial uint SHFormatDrive(nint window, uint drive, uint formatId, uint options);
 
+    /// <summary>shlwapi exports only the A/W pair: LibraryImport binds the exact name, so the Unicode one is named.</summary>
     [LibraryImport("shlwapi.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int AssocQueryString(uint flags, uint kind, string association, string? extra, char[]? output, ref uint length);
+    private static unsafe partial int AssocQueryStringW(uint flags, uint kind, string association, string? extra, char* output, uint* length);
 }
 
 /// <summary>Linux: GNOME Disks for formatting, the Disk Usage Analyzer for cleaning up, CUPS (lp) for printing.</summary>
