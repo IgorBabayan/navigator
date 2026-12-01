@@ -750,8 +750,11 @@ public sealed partial class PaneViewModel
     /// <summary>Selects items as soon as the monitor/refresh has added them to the list.</summary>
     private void SelectWhenAvailable(params string[] paths)
     {
-        var models = paths.Select(p => _itemsByPath.GetValueOrDefault(p)).Where(m => m is not null).Select(m => m!).ToList();
-        if (models.Count == paths.Length)
+        // Nothing was produced (e.g. the source is locked by another process and the copy failed): keep the selection.
+        if (paths.Length == 0)
+            return;
+
+        if (ResolveListed(paths, _itemsByPath) is { } models)
         {
             Selection.SelectOnly(models);
             ScrollIntoViewRequested?.Invoke(this, models[^1]);
@@ -763,6 +766,22 @@ public sealed partial class PaneViewModel
     }
 
     private string[]? _pendingSelection;
+
+    /// <summary>
+    /// The listed view models of <paramref name="paths"/>, in order, or <see langword="null"/> as soon as one of them is
+    /// not listed yet (the monitor/refresh will add it). An empty request yields an empty list.
+    /// </summary>
+    internal static List<FileItemViewModel>? ResolveListed(IReadOnlyList<string> paths, IReadOnlyDictionary<string, FileItemViewModel> itemsByPath)
+    {
+        var models = new List<FileItemViewModel>(paths.Count);
+        for (var i = 0; i < paths.Count; i++)
+        {
+            if (!itemsByPath.TryGetValue(paths[i], out var model))
+                return null;
+            models.Add(model);
+        }
+        return models;
+    }
 
     /// <summary>Asks the view to bring an item into view (after paste, create, rename, type-to-select).</summary>
     public event EventHandler<FileItemViewModel>? ScrollIntoViewRequested;
