@@ -91,6 +91,16 @@ public interface IVolumeProvider
 
     /// <summary>Raised (on any thread) when volumes are mounted, unmounted or inserted.</summary>
     event EventHandler? VolumesChanged;
+
+    /// <summary>
+    /// Navigator itself ejected this volume: drop any cached listing and raise <see cref="VolumesChanged"/> now, without
+    /// waiting for change polling. Windows often keeps the drive letter of an ejected USB stick or card reader (only the
+    /// media goes away), so the letter-based change check alone never notices; such a volume is left out of
+    /// <see cref="GetVolumes"/> until its media is back or it is unplugged, as Finder and Explorer do.
+    /// </summary>
+    void MarkEjected(string rootPath)
+    {
+    }
 }
 
 /// <summary>Stock icons the operating system draws itself (Windows shell stock icons).</summary>

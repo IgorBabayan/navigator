@@ -72,7 +72,7 @@ public sealed class DriveActions(PaneServices services)
         await services.Dialogs.ShowMessageAsync(text[ToolText(tool).Key], text.Format("Error.DriveToolFailed", DisplayName(volume))).ConfigureAwait(true);
     }
 
-    /// <summary>Ejects, then confirms or explains; true when the drive is gone.</summary>
+    /// <summary>Ejects, then confirms or explains; true when the drive is gone (and no longer listed anywhere).</summary>
     public async Task<bool> EjectAsync(VolumeInfo volume)
     {
         ArgumentNullException.ThrowIfNull(volume);
@@ -80,6 +80,8 @@ public sealed class DriveActions(PaneServices services)
         var text = services.Localizer;
         if (await Drives.EjectAsync(volume).ConfigureAwait(true))
         {
+            // Every window's sidebar and Home re-read the drives now; a drive whose letter Windows keeps stays hidden.
+            services.Volumes.MarkEjected(volume.RootPath);
             services.Notifications.Show(new InAppNotification(text["Notify.Ejected"], text.Format("Notify.SafeToRemove", name), NotificationSeverity.Success));
             return true;
         }
