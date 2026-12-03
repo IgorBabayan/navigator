@@ -7,7 +7,8 @@ namespace Navigator.Core.IO;
 /// section, the Network plugin). Querying drives can block on slow or disconnected network shares, so concurrent
 /// callers wait for the single in-flight query instead of starting their own, and a result is reused for
 /// <see cref="MaxAge"/>. A volume change event drops the snapshot immediately. The inner provider is subscribed to
-/// only while someone listens here, so its change polling stays as lazy as before.
+/// only while someone listens here, so its change polling stays as lazy as before. Volumes Navigator ejected whose
+/// root is still listed without media (<see cref="MarkEjected"/>) are left out until the media is back or the root goes.
 /// </summary>
 public sealed class VolumeSnapshotCache : IVolumeProvider, IDisposable
 {
@@ -20,6 +21,9 @@ public sealed class VolumeSnapshotCache : IVolumeProvider, IDisposable
     private IReadOnlyList<VolumeInfo>? _snapshot;
     private long _takenAt;
     private long _generation;
+
+    /// <summary>Roots ejected from here that may still be listed (drive letter kept, no media). Guarded by <see cref="_gate"/>.</summary>
+    private readonly HashSet<string> _ejected = new(PathUtil.Comparer);
 
     public VolumeSnapshotCache(IVolumeProvider inner)
         : this(inner, () => Environment.TickCount64)
@@ -81,6 +85,7 @@ public sealed class VolumeSnapshotCache : IVolumeProvider, IDisposable
             var volumes = _inner.GetVolumes();
             lock (_gate)
             {
+                volumes = WithoutEjected(volumes);
                 // A change event during the query makes this result stale: return it, but do not keep it.
                 if (generation == _generation)
                 {
@@ -95,6 +100,55 @@ public sealed class VolumeSnapshotCache : IVolumeProvider, IDisposable
         {
             _query.Release();
         }
+    }
+
+    public void MarkEjected(string rootPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(rootPath);
+        EventHandler? handlers;
+        lock (_gate)
+        {
+            _ejected.Add(PathUtil.TrimTrailingSeparator(rootPath));
+            _snapshot = null;
+            _generation++;
+            handlers = _changed;
+        }
+
+        handlers?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Leaves out ejected roots still listed without media. A root listed ready again (media re-inserted) or no longer
+    /// listed (unplugged, letter released) is forgotten, so the next time it appears it shows as usual. Caller holds the gate.
+    /// </summary>
+    private IReadOnlyList<VolumeInfo> WithoutEjected(IReadOnlyList<VolumeInfo> volumes)
+    {
+        if (_ejected.Count == 0)
+            return volumes;
+
+        List<VolumeInfo>? kept = null;
+        var stillHidden = 0;
+        for (var i = 0; i < volumes.Count; i++)
+        {
+            var volume = volumes[i];
+            if (_ejected.Contains(volume.RootPath))
+            {
+                if (!volume.IsReady)
+                {
+                    stillHidden++;
+                    kept ??= [.. volumes.Take(i)];
+                    continue;
+                }
+
+                _ejected.Remove(volume.RootPath);
+            }
+
+            kept?.Add(volume);
+        }
+
+        if (stillHidden < _ejected.Count)
+            _ejected.RemoveWhere(root => !volumes.Any(v => PathUtil.Comparer.Equals(v.RootPath, root)));
+        return kept ?? volumes;
     }
 
     private bool TryGetFresh(out IReadOnlyList<VolumeInfo> volumes)

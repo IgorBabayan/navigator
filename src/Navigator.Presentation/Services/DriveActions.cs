@@ -20,13 +20,16 @@ public sealed class DriveActions(PaneServices services)
     /// <summary>"Map network drive" on Windows (the system dialog), "Connect to server" elsewhere.</summary>
     public string ConnectTitle => services.Localizer[Drives.AsksForNetworkAddress ? "Command.ConnectToServer" : "Command.MapNetworkDrive"];
 
-    /// <summary>The context menu actions of a drive row (sidebar).</summary>
+    /// <summary>
+    /// The context menu actions of a drive row (sidebar). "Eject" carries <see cref="Shell.SidebarCommandIds.Eject"/>, so the
+    /// row's eject button runs the very same command (one ejection at a time: the button is disabled while it runs).
+    /// </summary>
     public IReadOnlyList<Shell.SidebarCommandViewModel> CommandsFor(VolumeInfo volume)
     {
         ArgumentNullException.ThrowIfNull(volume);
         var commands = new List<Shell.SidebarCommandViewModel>(2);
         if (Drives.CanEject(volume))
-            commands.Add(new(services.Localizer["Command.Eject"], "Eject", false, new AsyncRelayCommand(() => EjectAsync(volume))));
+            commands.Add(new(services.Localizer["Command.Eject"], "Eject", false, new AsyncRelayCommand(() => EjectAsync(volume)), Shell.SidebarCommandIds.Eject));
         if (Drives.CanDisconnect(volume))
             commands.Add(new(services.Localizer["Command.DisconnectNetworkDrive"], "LanDisconnect", true, new AsyncRelayCommand(() => DisconnectAsync(volume))));
         commands.AddRange(ToolCommandsFor(volume));
@@ -69,7 +72,7 @@ public sealed class DriveActions(PaneServices services)
         await services.Dialogs.ShowMessageAsync(text[ToolText(tool).Key], text.Format("Error.DriveToolFailed", DisplayName(volume))).ConfigureAwait(true);
     }
 
-    /// <summary>Ejects, then confirms or explains; true when the drive is gone.</summary>
+    /// <summary>Ejects, then confirms or explains; true when the drive is gone (and no longer listed anywhere).</summary>
     public async Task<bool> EjectAsync(VolumeInfo volume)
     {
         ArgumentNullException.ThrowIfNull(volume);
@@ -77,6 +80,8 @@ public sealed class DriveActions(PaneServices services)
         var text = services.Localizer;
         if (await Drives.EjectAsync(volume).ConfigureAwait(true))
         {
+            // Every window's sidebar and Home re-read the drives now; a drive whose letter Windows keeps stays hidden.
+            services.Volumes.MarkEjected(volume.RootPath);
             services.Notifications.Show(new InAppNotification(text["Notify.Ejected"], text.Format("Notify.SafeToRemove", name), NotificationSeverity.Success));
             return true;
         }

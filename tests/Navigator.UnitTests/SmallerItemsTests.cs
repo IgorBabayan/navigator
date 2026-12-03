@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging.Abstractions;
 using Navigator.Core.Archives;
 using Navigator.Core.IO;
@@ -19,7 +20,7 @@ namespace Navigator.UnitTests;
 
 /// <summary>
 /// Libraries next to pinned folders, drive tools, Print and Pin to Start, Folder Options (empty drives, colors, full
-/// path), folder templates, the Details pane and the Drives tree watcher.
+/// path), folder templates, the Details pane, the Drives tree watcher and the sidebar's eject button.
 /// </summary>
 [TestClass]
 public sealed class SmallerItemsTests
@@ -100,6 +101,175 @@ public sealed class SmallerItemsTests
         var services = ItemActionServices.Unsupported;
         Assert.AreSame(UnsupportedSystemTools.Instance, services.DriveTools);
         Assert.AreSame(UnsupportedSystemTools.Instance, services.Verbs);
+    }
+
+    // ── Sidebar eject button ─────────────────────────────────
+
+    private static SidebarItemViewModel DriveEntry(params SidebarCommandViewModel[] commands)
+        => new("USB (E:)", "DriveRemovable", Location.Folder(Root("usb"))) { Commands = commands };
+
+    [TestMethod]
+    public async Task SidebarDrive_WithEjectAction_ShowsTheButtonRunningTheMenuCommand()
+    {
+        var ejected = 0;
+        var eject = new AsyncRelayCommand(() => { ejected++; return Task.CompletedTask; });
+        var entry = DriveEntry(
+            new SidebarCommandViewModel("Eject", "Eject", false, eject, SidebarCommandIds.Eject),
+            new SidebarCommandViewModel("Format", "Eraser", true, new AsyncRelayCommand(() => Task.CompletedTask)));
+
+        Assert.IsTrue(entry.CanEject, "a removable drive shows the eject button");
+        Assert.AreSame(eject, entry.EjectCommand, "the button runs the context menu's own Eject command");
+        Assert.AreEqual(2, entry.Commands.Count, "Eject stays in the context menu too");
+
+        await entry.EjectCommand!.ExecuteAsync(null);
+        Assert.AreEqual(1, ejected);
+    }
+
+    [TestMethod]
+    public void SidebarDrive_WithoutEjectAction_HasNoButton()
+    {
+        Assert.IsFalse(DriveEntry().CanEject, "fixed drive: no actions");
+        Assert.IsNull(DriveEntry().EjectCommand);
+
+        // Only the well-known id counts: a plugin action that happens to be titled "Eject" is not the drive's eject.
+        var plugin = DriveEntry(new SidebarCommandViewModel("Eject", "Eject", false, new AsyncRelayCommand(() => Task.CompletedTask)));
+        Assert.IsFalse(plugin.CanEject);
+
+        var network = DriveEntry(new SidebarCommandViewModel("Disconnect", "LanDisconnect", true, new AsyncRelayCommand(() => Task.CompletedTask)));
+        Assert.IsFalse(network.CanEject, "network drives disconnect from the menu, no eject button");
+    }
+
+    [TestMethod]
+    public async Task SidebarDrive_EjectButtonIsDisabledWhileEjecting()
+    {
+        var release = new TaskCompletionSource();
+        var entry = DriveEntry(new SidebarCommandViewModel("Eject", "Eject", false, new AsyncRelayCommand(() => release.Task), SidebarCommandIds.Eject));
+
+        var running = entry.EjectCommand!.ExecuteAsync(null);
+        Assert.IsFalse(entry.EjectCommand.CanExecute(null), "a second click cannot start a second ejection");
+
+        release.SetResult();
+        await running;
+        Assert.IsTrue(entry.EjectCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public void SidebarEntry_NullCommands_AreTreatedAsNone()
+    {
+        var entry = new SidebarItemViewModel("Home", "Home", Location.Folder(Root("home"))) { Commands = null! };
+        Assert.AreEqual(0, entry.Commands.Count);
+        Assert.IsFalse(entry.HasCommands);
+        Assert.IsFalse(entry.CanEject);
+    }
+
+    // ── Ejected drives leave the drive lists ─────────────────
+
+    private sealed class ManualVolumes : IVolumeProvider
+    {
+        public IReadOnlyList<VolumeInfo> Volumes { get; set; } = [];
+
+        public int Queries { get; private set; }
+
+        public IReadOnlyList<VolumeInfo> GetVolumes()
+        {
+            Queries++;
+            return Volumes;
+        }
+
+        public event EventHandler? VolumesChanged;
+
+        public void RaiseChanged() => VolumesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static string DriveRoot(string letter) => OperatingSystem.IsWindows() ? letter + @":" : "/media/" + letter;
+
+    private static void Eject(IVolumeProvider volumes, string root) => volumes.MarkEjected(root);
+
+    private static string[] Roots(IVolumeProvider volumes) => [.. volumes.GetVolumes().Select(v => v.RootPath)];
+
+    [TestMethod]
+    public void EjectedDrive_RefreshesListenersAtOnceAndDropsTheCachedListing()
+    {
+        var inner = new ManualVolumes { Volumes = [Volume(DriveRoot("C"), VolumeKind.Fixed), Volume(DriveRoot("E"), VolumeKind.Removable)] };
+        using var cache = new VolumeSnapshotCache(inner, () => 0); // the clock never moves: only an event can drop the snapshot
+        var changed = 0;
+        cache.VolumesChanged += (_, _) => changed++;
+        _ = cache.GetVolumes();
+        Assert.AreEqual(1, inner.Queries);
+
+        // The drive letter disappeared, but Windows' letter-based polling has not run yet.
+        inner.Volumes = [Volume(DriveRoot("C"), VolumeKind.Fixed)];
+        cache.MarkEjected(DriveRoot("E"));
+
+        Assert.AreEqual(1, changed, "every sidebar and Home re-read the drives right after ejecting");
+        CollectionAssert.AreEqual(new[] { DriveRoot("C") }, Roots(cache));
+        Assert.AreEqual(2, inner.Queries, "the cached listing was dropped");
+    }
+
+    [TestMethod]
+    public void EjectedDrive_KeepingItsLetterWithoutMedia_IsHiddenUntilTheMediaIsBack()
+    {
+        // Windows keeps E: for many USB sticks and card readers after "Eject": listed, but not ready.
+        var inner = new ManualVolumes { Volumes = [Volume(DriveRoot("C"), VolumeKind.Fixed), Volume(DriveRoot("E"), VolumeKind.Removable, ready: false)] };
+        using var cache = new VolumeSnapshotCache(inner, () => 0);
+        cache.VolumesChanged += (_, _) => { }; // the cache follows the provider's changes only while someone listens
+        cache.MarkEjected(DriveRoot("E"));
+        CollectionAssert.AreEqual(new[] { DriveRoot("C") }, Roots(cache), "hidden even with \"Hide empty drives\" off");
+
+        // Re-inserted (or re-plugged, same letter): ready again, so it shows.
+        inner.Volumes = [Volume(DriveRoot("C"), VolumeKind.Fixed), Volume(DriveRoot("E"), VolumeKind.Removable)];
+        inner.RaiseChanged();
+        CollectionAssert.AreEqual(new[] { DriveRoot("C"), DriveRoot("E") }, Roots(cache));
+
+        // Forgotten once back: media later pulled without ejecting follows the usual "Hide empty drives" rule.
+        inner.Volumes = [Volume(DriveRoot("C"), VolumeKind.Fixed), Volume(DriveRoot("E"), VolumeKind.Removable, ready: false)];
+        inner.RaiseChanged();
+        CollectionAssert.AreEqual(new[] { DriveRoot("C"), DriveRoot("E") }, Roots(cache));
+    }
+
+    [TestMethod]
+    public void EjectedDrive_ThatWasUnplugged_IsForgotten()
+    {
+        var inner = new ManualVolumes { Volumes = [Volume(DriveRoot("C"), VolumeKind.Fixed)] };
+        using var cache = new VolumeSnapshotCache(inner, () => 0);
+        cache.VolumesChanged += (_, _) => { };
+        cache.MarkEjected(DriveRoot("E"));
+        CollectionAssert.AreEqual(new[] { DriveRoot("C") }, Roots(cache));
+
+        // Another stick gets the same letter later, its media still spinning up: listed as usual.
+        inner.Volumes = [Volume(DriveRoot("C"), VolumeKind.Fixed), Volume(DriveRoot("E"), VolumeKind.Removable, ready: false)];
+        inner.RaiseChanged();
+        CollectionAssert.AreEqual(new[] { DriveRoot("C"), DriveRoot("E") }, Roots(cache));
+    }
+
+    [TestMethod]
+    public void EjectedDrive_MatchesItsRootWithOrWithoutTrailingSeparator()
+    {
+        var root = DriveRoot("E");
+        var inner = new ManualVolumes { Volumes = [Volume(PathUtil.TrimTrailingSeparator(root), VolumeKind.Removable, ready: false)] };
+        using var cache = new VolumeSnapshotCache(inner, () => 0);
+        cache.MarkEjected(root + (OperatingSystem.IsWindows() ? string.Empty : "/"));
+        Assert.AreEqual(0, cache.GetVolumes().Count);
+    }
+
+    [TestMethod]
+    public void VolumeListing_IsNotCopiedWhileNothingIsHidden()
+    {
+        IReadOnlyList<VolumeInfo> listed = [Volume(DriveRoot("C"), VolumeKind.Fixed), Volume(DriveRoot("E"), VolumeKind.Removable)];
+        var inner = new ManualVolumes { Volumes = listed };
+        using var cache = new VolumeSnapshotCache(inner, () => 0);
+        Assert.AreSame(listed, cache.GetVolumes(), "no ejected drives: the provider's list is passed through as is");
+
+        cache.MarkEjected(DriveRoot("F")); // not listed: forgotten on the next read, nothing filtered
+        Assert.AreSame(listed, cache.GetVolumes());
+    }
+
+    [TestMethod]
+    public void MarkEjected_IsANoOpForProvidersWithoutACache()
+    {
+        var plain = new ManualVolumes { Volumes = [Volume(DriveRoot("E"), VolumeKind.Removable, ready: false)] };
+        Eject(plain, DriveRoot("E"));
+        Assert.AreEqual(1, Roots(plain).Length);
     }
 
     // ── Print and Pin to Start ───────────────────────────────
