@@ -15,8 +15,11 @@ using Navigator.Presentation.Services;
 namespace Navigator.Presentation.Shell;
 
 /// <summary>A plugin action on a sidebar section header or in an entry's context menu.</summary>
-public sealed class SidebarCommandViewModel(string title, string iconKey, bool isDestructive, IAsyncRelayCommand command)
+public sealed class SidebarCommandViewModel(string title, string iconKey, bool isDestructive, IAsyncRelayCommand command, string? id = null)
 {
+    /// <summary>Well-known action id (<see cref="SidebarCommandIds"/>), or null for a plugin's own action.</summary>
+    public string? Id { get; } = id;
+
     public string Title { get; } = title;
 
     public string IconKey { get; } = iconKey;
@@ -24,6 +27,13 @@ public sealed class SidebarCommandViewModel(string title, string iconKey, bool i
     public bool IsDestructive { get; } = isDestructive;
 
     public IAsyncRelayCommand Command { get; } = command;
+}
+
+/// <summary>Ids of entry actions the sidebar also shows outside the context menu.</summary>
+public static class SidebarCommandIds
+{
+    /// <summary>"Eject": a drive row also shows it as a button at its end (as Finder does for removable media).</summary>
+    public const string Eject = "eject";
 }
 
 public sealed class SidebarItemViewModel(string name, string iconKey, Location location, string? detail = null, string? color = null, string? systemIconKey = null, bool isPinned = false) : ObservableObject
@@ -64,8 +74,35 @@ public sealed class SidebarItemViewModel(string name, string iconKey, Location l
     /// <summary>The Recycle Bin / Trash entry: its context menu starts with "Empty trash".</summary>
     public bool IsTrash => Location.Kind == LocationKind.Trash;
 
-    /// <summary>Context menu actions contributed by a plugin (e.g. "Edit…", "Remove" for a saved server).</summary>
-    public IReadOnlyList<SidebarCommandViewModel> Commands { get; init; } = [];
+    private readonly IReadOnlyList<SidebarCommandViewModel> _commands = [];
+
+    /// <summary>Context menu actions contributed by a plugin (e.g. "Edit…", "Remove" for a saved server) or a drive's actions.</summary>
+    public IReadOnlyList<SidebarCommandViewModel> Commands
+    {
+        get => _commands;
+        init
+        {
+            _commands = value ?? [];
+            // Resolved once here, not on every binding read: the row's eject button binds to it.
+            EjectCommand = FindCommand(_commands, SidebarCommandIds.Eject);
+        }
+    }
+
+    /// <summary>The "Eject" action of a removable drive or mounted image, shown as a button on the drive's row; null otherwise.</summary>
+    public IAsyncRelayCommand? EjectCommand { get; private init; }
+
+    public bool CanEject => EjectCommand is not null;
+
+    private static IAsyncRelayCommand? FindCommand(IReadOnlyList<SidebarCommandViewModel> commands, string id)
+    {
+        for (var i = 0; i < commands.Count; i++)
+        {
+            if (commands[i].Id == id)
+                return commands[i].Command;
+        }
+
+        return null;
+    }
 
     public bool HasCommands => Commands.Count > 0;
 

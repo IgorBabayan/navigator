@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging.Abstractions;
 using Navigator.Core.Archives;
 using Navigator.Core.IO;
@@ -19,7 +20,7 @@ namespace Navigator.UnitTests;
 
 /// <summary>
 /// Libraries next to pinned folders, drive tools, Print and Pin to Start, Folder Options (empty drives, colors, full
-/// path), folder templates, the Details pane and the Drives tree watcher.
+/// path), folder templates, the Details pane, the Drives tree watcher and the sidebar's eject button.
 /// </summary>
 [TestClass]
 public sealed class SmallerItemsTests
@@ -100,6 +101,65 @@ public sealed class SmallerItemsTests
         var services = ItemActionServices.Unsupported;
         Assert.AreSame(UnsupportedSystemTools.Instance, services.DriveTools);
         Assert.AreSame(UnsupportedSystemTools.Instance, services.Verbs);
+    }
+
+    // ── Sidebar eject button ─────────────────────────────────
+
+    private static SidebarItemViewModel DriveEntry(params SidebarCommandViewModel[] commands)
+        => new("USB (E:)", "DriveRemovable", Location.Folder(Root("usb"))) { Commands = commands };
+
+    [TestMethod]
+    public async Task SidebarDrive_WithEjectAction_ShowsTheButtonRunningTheMenuCommand()
+    {
+        var ejected = 0;
+        var eject = new AsyncRelayCommand(() => { ejected++; return Task.CompletedTask; });
+        var entry = DriveEntry(
+            new SidebarCommandViewModel("Eject", "Eject", false, eject, SidebarCommandIds.Eject),
+            new SidebarCommandViewModel("Format", "Eraser", true, new AsyncRelayCommand(() => Task.CompletedTask)));
+
+        Assert.IsTrue(entry.CanEject, "a removable drive shows the eject button");
+        Assert.AreSame(eject, entry.EjectCommand, "the button runs the context menu's own Eject command");
+        Assert.AreEqual(2, entry.Commands.Count, "Eject stays in the context menu too");
+
+        await entry.EjectCommand!.ExecuteAsync(null);
+        Assert.AreEqual(1, ejected);
+    }
+
+    [TestMethod]
+    public void SidebarDrive_WithoutEjectAction_HasNoButton()
+    {
+        Assert.IsFalse(DriveEntry().CanEject, "fixed drive: no actions");
+        Assert.IsNull(DriveEntry().EjectCommand);
+
+        // Only the well-known id counts: a plugin action that happens to be titled "Eject" is not the drive's eject.
+        var plugin = DriveEntry(new SidebarCommandViewModel("Eject", "Eject", false, new AsyncRelayCommand(() => Task.CompletedTask)));
+        Assert.IsFalse(plugin.CanEject);
+
+        var network = DriveEntry(new SidebarCommandViewModel("Disconnect", "LanDisconnect", true, new AsyncRelayCommand(() => Task.CompletedTask)));
+        Assert.IsFalse(network.CanEject, "network drives disconnect from the menu, no eject button");
+    }
+
+    [TestMethod]
+    public async Task SidebarDrive_EjectButtonIsDisabledWhileEjecting()
+    {
+        var release = new TaskCompletionSource();
+        var entry = DriveEntry(new SidebarCommandViewModel("Eject", "Eject", false, new AsyncRelayCommand(() => release.Task), SidebarCommandIds.Eject));
+
+        var running = entry.EjectCommand!.ExecuteAsync(null);
+        Assert.IsFalse(entry.EjectCommand.CanExecute(null), "a second click cannot start a second ejection");
+
+        release.SetResult();
+        await running;
+        Assert.IsTrue(entry.EjectCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public void SidebarEntry_NullCommands_AreTreatedAsNone()
+    {
+        var entry = new SidebarItemViewModel("Home", "Home", Location.Folder(Root("home"))) { Commands = null! };
+        Assert.AreEqual(0, entry.Commands.Count);
+        Assert.IsFalse(entry.HasCommands);
+        Assert.IsFalse(entry.CanEject);
     }
 
     // ── Print and Pin to Start ───────────────────────────────
