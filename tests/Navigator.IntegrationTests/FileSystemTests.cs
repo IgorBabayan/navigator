@@ -1,7 +1,10 @@
+using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.Versioning;
 using System.Text;
 using Navigator.Core.Archives;
+using Navigator.Core.Archives.BZip2;
 using Navigator.Core.Hashing;
 using Navigator.Core.IO;
 using Navigator.Core.Monitoring;
@@ -273,6 +276,113 @@ public sealed class ArchiveTests
         }
 
         Assert.AreEqual(temp.Combine("pack"), ArchiveService.ChooseSmartDestination(zip, temp.Path));
+    }
+
+    [TestMethod]
+    public async Task TarBz2_CreateAndExtract_RoundTrips()
+    {
+        using var temp = new TempDirectory();
+        temp.CreateFile("src/a.txt", "alpha");
+        temp.CreateFile("src/sub/b.txt", "beta");
+        temp.CreateDirectory("src/empty");
+        var big = new byte[300_000]; // three 100 kB blocks at "Fast"
+        new Random(1).NextBytes(big);
+        File.WriteAllBytes(temp.Combine("src", "sub", "big.bin"), big);
+        var archive = temp.Combine("out.tar.bz2");
+
+        await OperationContextHarness.Run(c => ArchiveCreation.CreateAsync([temp.Combine("src")], archive, ArchiveFormat.TarBz2, CompressionLevel.Fastest, c));
+        Assert.IsTrue(BZip2Stream.HasSignature(File.ReadAllBytes(archive)));
+        Assert.IsFalse(File.Exists(archive + ".navigator-partial"));
+        Assert.IsTrue(PathUtil.AreEqual(temp.Path, ArchiveService.ChooseSmartDestination(archive, temp.Path)), "single top-level folder extracts in place");
+
+        var extractTo = temp.CreateDirectory("extracted");
+        await OperationContextHarness.Run(c => ArchiveService.ExtractAsync(archive, extractTo, c));
+        Assert.AreEqual("alpha", File.ReadAllText(Path.Combine(extractTo, "src", "a.txt")));
+        Assert.AreEqual("beta", File.ReadAllText(Path.Combine(extractTo, "src", "sub", "b.txt")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(extractTo, "src", "empty")));
+        CollectionAssert.AreEqual(big, File.ReadAllBytes(Path.Combine(extractTo, "src", "sub", "big.bin")));
+    }
+
+    [TestMethod]
+    public async Task TarBz2_PathTraversalIsBlocked()
+    {
+        using var temp = new TempDirectory();
+        var archive = temp.Combine("evil.tbz2");
+        await using (var file = File.Create(archive))
+        await using (var compressor = new BZip2Stream(file, CompressionMode.Compress))
+        await using (var tar = new TarWriter(compressor, TarEntryFormat.Pax))
+        {
+            await tar.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, "../../escaped.txt") { DataStream = new MemoryStream("pwned"u8.ToArray()) });
+            await tar.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, "fine.txt") { DataStream = new MemoryStream("ok"u8.ToArray()) });
+        }
+
+        var destination = temp.CreateDirectory("x/y");
+        var operation = await OperationContextHarness.Run(c => ArchiveService.ExtractAsync(archive, destination, c));
+        Assert.IsFalse(File.Exists(temp.Combine("escaped.txt")));
+        Assert.IsFalse(File.Exists(temp.Combine("x", "escaped.txt")));
+        Assert.AreEqual("ok", File.ReadAllText(Path.Combine(destination, "fine.txt")));
+        Assert.AreEqual(FileOperationErrorKind.InvalidName, operation.Errors.Single().Kind);
+    }
+
+    [TestMethod]
+    public async Task TarBz2_CorruptArchiveFailsTheOperation()
+    {
+        using var temp = new TempDirectory();
+        temp.CreateFile("src/log.txt", string.Concat(Enumerable.Range(0, 20_000).Select(i => $"entry {i}\n")));
+        var archive = temp.Combine("broken.tar.bz2");
+        await OperationContextHarness.Run(c => ArchiveCreation.CreateAsync([temp.Combine("src")], archive, ArchiveFormat.TarBz2, CompressionLevel.Optimal, c));
+        var bytes = File.ReadAllBytes(archive);
+        bytes[bytes.Length / 2] ^= 0x5A;
+        File.WriteAllBytes(archive, bytes);
+
+        var destination = temp.CreateDirectory("out");
+        await using var queue = new FileOperationQueue();
+        var operation = queue.Enqueue(FileOperationKind.ExtractArchive, [archive], destination, PolicyInteraction.SkipConflictsAndErrors,
+            c => ArchiveService.ExtractAsync(archive, destination, c));
+        await operation.Completion;
+        Assert.IsNotNull(operation.Failure, "damaged bzip2 data is never extracted silently");
+        Assert.AreEqual(0, Directory.GetFiles(destination, "*.navigator-partial", SearchOption.AllDirectories).Length);
+    }
+
+    [TestMethod]
+    public async Task TarBz2_InteroperatesWithTheSystemTar()
+    {
+        if (OperatingSystem.IsWindows() || SevenZipTool.OnPath("tar") is not { } tar || SevenZipTool.OnPath("bzip2") is null)
+        {
+            Assert.Inconclusive("Needs tar and bzip2 on PATH.");
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        temp.CreateFile("src/a.txt", "alpha");
+        temp.CreateFile("src/sub/b.txt", string.Concat(Enumerable.Repeat("beta ", 50_000)));
+
+        // Written by tar + bzip2, read by Navigator.
+        var theirs = temp.Combine("theirs.tar.bz2");
+        Assert.AreEqual(0, Run(tar, "-cjf", theirs, "-C", temp.Path, "src"));
+        var extractTo = temp.CreateDirectory("from-theirs");
+        await OperationContextHarness.Run(c => ArchiveService.ExtractAsync(theirs, extractTo, c));
+        Assert.AreEqual(File.ReadAllText(temp.Combine("src", "sub", "b.txt")), File.ReadAllText(Path.Combine(extractTo, "src", "sub", "b.txt")));
+
+        // Written by Navigator, read by tar + bzip2.
+        var ours = temp.Combine("ours.tar.bz2");
+        await OperationContextHarness.Run(c => ArchiveCreation.CreateAsync([temp.Combine("src")], ours, ArchiveFormat.TarBz2, CompressionLevel.Optimal, c));
+        var checkDirectory = temp.CreateDirectory("from-ours");
+        Assert.AreEqual(0, Run(tar, "-xjf", ours, "-C", checkDirectory));
+        Assert.AreEqual("alpha", File.ReadAllText(Path.Combine(checkDirectory, "src", "a.txt")));
+        Assert.AreEqual(File.ReadAllText(temp.Combine("src", "sub", "b.txt")), File.ReadAllText(Path.Combine(checkDirectory, "src", "sub", "b.txt")));
+    }
+
+    private static int Run(string program, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(program) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
+        foreach (var argument in arguments)
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        process.StandardOutput.ReadToEnd();
+        process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode;
     }
 
     /// <summary>Runs an operation body through a real queue so contexts, progress and errors behave as in the app.</summary>

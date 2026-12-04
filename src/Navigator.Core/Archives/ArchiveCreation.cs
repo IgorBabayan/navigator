@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
+using Navigator.Core.Archives.BZip2;
 using Navigator.Core.IO;
 using Navigator.Core.Operations;
 
 namespace Navigator.Core.Archives;
 
 /// <summary>
-/// "Create archive" for every format the Compress menu offers: ZIP and TAR(.GZ) with the base class library, 7z through
+/// "Create archive" for every format the Compress menu offers: ZIP and TAR(.GZ/.BZ2) with the base class library, 7z through
 /// a 7-Zip or libarchive program already installed on the machine (<see cref="SevenZipTool"/>).
 /// </summary>
 public static class ArchiveCreation
@@ -18,6 +19,7 @@ public static class ArchiveCreation
         ArchiveFormat.Zip => ".zip",
         ArchiveFormat.Tar => ".tar",
         ArchiveFormat.TarGz => ".tar.gz",
+        ArchiveFormat.TarBz2 => ".tar.bz2",
         ArchiveFormat.SevenZip => ".7z",
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Not a format Navigator can create."),
     };
@@ -25,8 +27,8 @@ public static class ArchiveCreation
     /// <summary>Formats that can be created on this machine, in menu order.</summary>
     public static IReadOnlyList<ArchiveFormat> Creatable()
         => SevenZipTool.IsAvailable
-            ? [ArchiveFormat.Zip, ArchiveFormat.SevenZip, ArchiveFormat.Tar, ArchiveFormat.TarGz]
-            : [ArchiveFormat.Zip, ArchiveFormat.Tar, ArchiveFormat.TarGz];
+            ? [ArchiveFormat.Zip, ArchiveFormat.SevenZip, ArchiveFormat.Tar, ArchiveFormat.TarGz, ArchiveFormat.TarBz2]
+            : [ArchiveFormat.Zip, ArchiveFormat.Tar, ArchiveFormat.TarGz, ArchiveFormat.TarBz2];
 
     public static Task CreateAsync(IReadOnlyList<string> sources, string archivePath, ArchiveFormat format, CompressionLevel level, OperationContext context)
     {
@@ -35,14 +37,17 @@ public static class ArchiveCreation
         return format switch
         {
             ArchiveFormat.Zip => ArchiveService.CreateZipAsync(sources, archivePath, level, context),
-            ArchiveFormat.Tar or ArchiveFormat.TarGz => CreateTarAsync(sources, archivePath, format == ArchiveFormat.TarGz ? level : null, context),
+            ArchiveFormat.Tar or ArchiveFormat.TarGz or ArchiveFormat.TarBz2 => CreateTarAsync(sources, archivePath, format, level, context),
             ArchiveFormat.SevenZip => SevenZipTool.CreateAsync(sources, archivePath, level, context),
             _ => throw new OperationStepException(FileOperationErrorKind.NotSupported, $"Archives of type {format} cannot be created."),
         };
     }
 
-    /// <summary>A POSIX (pax) tar, gzip-compressed when <paramref name="gzipLevel"/> is set. Written to a temporary file first.</summary>
-    private static async Task CreateTarAsync(IReadOnlyList<string> sources, string archivePath, CompressionLevel? gzipLevel, OperationContext context)
+    /// <summary>
+    /// A POSIX (pax) tar, plain, gzip- or bzip2-compressed by <paramref name="format"/>. Written to a temporary file first.
+    /// bzip2 has no "store" mode: <see cref="BZip2Stream.BlockSizeFor"/> maps every level to a block size.
+    /// </summary>
+    private static async Task CreateTarAsync(IReadOnlyList<string> sources, string archivePath, ArchiveFormat format, CompressionLevel level, OperationContext context)
     {
         var items = new List<(string FullPath, string EntryName, bool IsDirectory, long Length)>();
         foreach (var source in sources)
@@ -58,8 +63,15 @@ public static class ArchiveCreation
         var finished = false;
         try
         {
-            var file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
-            Stream sink = gzipLevel is { } level ? new GZipStream(file, level, leaveOpen: false) : file;
+            // BZip2Stream writes its source synchronously (blocks are encoded on worker threads), so no overlapped handle.
+            var options = format == ArchiveFormat.TarBz2 ? FileOptions.None : FileOptions.Asynchronous;
+            var file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, options);
+            Stream sink = format switch
+            {
+                ArchiveFormat.TarGz => new GZipStream(file, level, leaveOpen: false),
+                ArchiveFormat.TarBz2 => new BZip2Stream(file, BZip2Stream.BlockSizeFor(level), leaveOpen: false),
+                _ => file,
+            };
             await using (var writer = new TarWriter(sink, TarEntryFormat.Pax, leaveOpen: false))
             {
                 foreach (var (fullPath, entryName, isDirectory, length) in items)

@@ -42,7 +42,7 @@ public static class ItemCategories
         Add(ItemCategory.Image, ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico", ".tif", ".tiff", ".svg", ".heic", ".heif", ".avif", ".raw", ".cr2", ".nef", ".psd");
         Add(ItemCategory.Video, ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".flv", ".m4v", ".mpg", ".mpeg", ".3gp");
         Add(ItemCategory.Audio, ".mp3", ".wav", ".flac", ".aac", ".ogg", ".opus", ".m4a", ".wma", ".aiff", ".mid", ".midi");
-        Add(ItemCategory.Archive, ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst", ".cab", ".lz", ".lzma");
+        Add(ItemCategory.Archive, ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".tbz2", ".tbz", ".tb2", ".xz", ".zst", ".cab", ".lz", ".lzma");
         Add(ItemCategory.Document, ".doc", ".docx", ".odt", ".rtf", ".pages");
         Add(ItemCategory.Spreadsheet, ".xls", ".xlsx", ".ods", ".csv", ".numbers");
         Add(ItemCategory.Presentation, ".ppt", ".pptx", ".odp", ".key");
