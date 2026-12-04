@@ -8,6 +8,7 @@
   "Archive.Format": "Формат архіву",
   "Archive.FormatSevenZip": "7-Zip (.7z)",
   "Archive.FormatTar": "TAR (.tar)",
+  "Archive.FormatTarBz2": "TAR.BZ2 (.tar.bz2)",
   "Archive.FormatTarGz": "TAR.GZ (.tar.gz)",
   "Archive.FormatZip": "ZIP (.zip)",
   "Archive.Level": "Рівень стиснення",

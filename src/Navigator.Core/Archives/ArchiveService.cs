@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using Navigator.Core.Archives.BZip2;
 using Navigator.Core.IO;
 using Navigator.Core.Operations;
 
@@ -12,6 +13,9 @@ public enum ArchiveFormat
     Tar,
     TarGz,
 
+    /// <summary>bzip2-compressed tar (.tar.bz2, .tbz2, .tbz, .tb2), read and written by <see cref="BZip2Stream"/>.</summary>
+    TarBz2,
+
     /// <summary>Written through an installed 7-Zip / libarchive program (<see cref="SevenZipTool"/>), read through <see cref="ArchiveReaderTool"/>.</summary>
     SevenZip,
 
@@ -20,7 +24,7 @@ public enum ArchiveFormat
 }
 
 /// <summary>
-/// ZIP and TAR(.GZ) creation and extraction with the .NET base class library.
+/// ZIP and TAR(.GZ/.BZ2) creation and extraction with the .NET base class library (bzip2 by <see cref="BZip2Stream"/>).
 /// Extraction refuses absolute paths, "..", and links that point outside the destination (path traversal, "zip slip").
 /// 7z and RAR have no BCL implementation: they are opened through an installed program (<see cref="ArchiveReaderTool"/>).
 /// </summary>
@@ -33,6 +37,9 @@ public static class ArchiveService
             return ArchiveFormat.Zip;
         if (name.EndsWith(".tar.gz", StringComparison.Ordinal) || name.EndsWith(".tgz", StringComparison.Ordinal))
             return ArchiveFormat.TarGz;
+        if (name.EndsWith(".tar.bz2", StringComparison.Ordinal) || name.EndsWith(".tbz2", StringComparison.Ordinal)
+            || name.EndsWith(".tbz", StringComparison.Ordinal) || name.EndsWith(".tb2", StringComparison.Ordinal))
+            return ArchiveFormat.TarBz2;
         if (name.EndsWith(".tar", StringComparison.Ordinal))
             return ArchiveFormat.Tar;
         if (name.EndsWith(".7z", StringComparison.Ordinal))
@@ -83,7 +90,7 @@ public static class ArchiveService
         return name;
     }
 
-    private static readonly string[] ArchiveSuffixes = [".tar.gz", ".tgz", ".tar", ".zip", ".7z", ".rar"];
+    private static readonly string[] ArchiveSuffixes = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tbz", ".tb2", ".tar", ".zip", ".7z", ".rar"];
 
     internal static IReadOnlyCollection<string> GetTopLevelNames(string archivePath)
     {
@@ -124,6 +131,7 @@ public static class ArchiveService
 
             case ArchiveFormat.Tar:
             case ArchiveFormat.TarGz:
+            case ArchiveFormat.TarBz2:
             {
                 using var stream = OpenTarStream(archivePath);
                 using var reader = new TarReader(stream);
@@ -149,6 +157,7 @@ public static class ArchiveService
                 break;
             case ArchiveFormat.Tar:
             case ArchiveFormat.TarGz:
+            case ArchiveFormat.TarBz2:
                 await ExtractTarAsync(archivePath, root, context).ConfigureAwait(false);
                 break;
             case ArchiveFormat.SevenZip:
@@ -393,7 +402,16 @@ public static class ArchiveService
 
     private static Stream OpenTarStream(string archivePath)
     {
-        var file = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        return DetectFormat(archivePath) == ArchiveFormat.TarGz ? new GZipStream(file, CompressionMode.Decompress) : file;
+        var format = DetectFormat(archivePath);
+
+        // BZip2Stream reads its source synchronously (decoding is CPU-bound and pipelined), so no overlapped handle.
+        var options = format == ArchiveFormat.TarBz2 ? FileOptions.SequentialScan : FileOptions.Asynchronous | FileOptions.SequentialScan;
+        var file = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, options);
+        return format switch
+        {
+            ArchiveFormat.TarGz => new GZipStream(file, CompressionMode.Decompress),
+            ArchiveFormat.TarBz2 => new BZip2Stream(file, CompressionMode.Decompress),
+            _ => file,
+        };
     }
 }

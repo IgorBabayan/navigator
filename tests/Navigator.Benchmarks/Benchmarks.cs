@@ -1,5 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
+using System.IO.Compression;
+using Navigator.Core.Archives.BZip2;
 using Navigator.Core.Caching;
 using Navigator.Core.IO;
 using Navigator.Core.Search;
@@ -96,5 +98,48 @@ public class CacheBenchmarks
         }
 
         return sum;
+    }
+}
+
+/// <summary>tar.bz2 throughput: 8 MB of text-like data (log lines), the common archive payload.</summary>
+[MemoryDiagnoser]
+public class BZip2Benchmarks
+{
+    private byte[] _data = [];
+    private byte[] _compressed = [];
+
+    [Params(1, 4)]
+    public int Workers { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        var random = new Random(42);
+        var text = new System.Text.StringBuilder();
+        while (text.Length < 8_000_000)
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"2026-12-04 12:{random.Next(60):00}:{random.Next(60):00} INFO request {random.Next(100_000)} took {random.Next(500)} ms\n");
+        _data = System.Text.Encoding.UTF8.GetBytes(text.ToString());
+        _compressed = Compress();
+    }
+
+    [Benchmark(Description = "bzip2 compress 8 MB")]
+    public byte[] Compress()
+    {
+        var target = new MemoryStream();
+        using (var compressor = new BZip2Stream(target, BZip2Stream.DefaultBlockSize, leaveOpen: true, Workers))
+            compressor.Write(_data);
+        return target.ToArray();
+    }
+
+    [Benchmark(Description = "bzip2 decompress 8 MB")]
+    public long Decompress()
+    {
+        using var decompressor = new BZip2Stream(new MemoryStream(_compressed), CompressionMode.Decompress);
+        var buffer = new byte[81_920];
+        long total = 0;
+        int read;
+        while ((read = decompressor.Read(buffer)) > 0)
+            total += read;
+        return total;
     }
 }
