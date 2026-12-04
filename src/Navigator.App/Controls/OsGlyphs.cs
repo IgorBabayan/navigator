@@ -6,15 +6,20 @@ using Navigator.Core.Platform;
 namespace Navigator.App.Controls;
 
 /// <summary>
-/// Toolbar command icons from the operating system. On Windows they are glyphs of the system icon font — Segoe Fluent
-/// Icons on Windows 11, Segoe MDL2 Assets on Windows 10 — the font File Explorer's command bar draws with; each glyph is
-/// turned into a geometry once and shared, so drawing one costs the same as a Material icon. Linux and macOS pictures
-/// come through <see cref="SystemIcons"/> with an "action:" key (theme action icons, SF Symbols).
+/// Toolbar and menu command icons from the operating system (<see cref="OsCommandIcons"/> lists which). On Windows they
+/// are glyphs of the system icon font — Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10 — the font File
+/// Explorer's command bar draws with; each glyph is turned into a geometry once and shared, so drawing one costs the same
+/// as a Material icon. Linux and macOS pictures come through <see cref="SystemIcons"/> with an "action:" key (theme
+/// action icons, SF Symbols). Commands no system knows keep Navigator's own icon.
 /// </summary>
 internal static class OsGlyphs
 {
     /// <summary>Font size the geometries are built at; <see cref="IconView"/> scales them to its own size.</summary>
     public const double EmSize = 24;
+
+    private static readonly OperatingSystemKind ThisSystem = OperatingSystem.IsMacOS() ? OperatingSystemKind.MacOS
+        : OperatingSystem.IsLinux() ? OperatingSystemKind.Linux
+        : OperatingSystemKind.Other; // Windows draws font glyphs, never theme pictures
 
     private static readonly Lazy<Typeface?> IconFont = new(FindIconFont);
     private static readonly Dictionary<string, Geometry?> Shapes = new(StringComparer.Ordinal);
@@ -29,12 +34,14 @@ internal static class OsGlyphs
             return known;
 
         Geometry? shape = null;
-        if (CodePoint(command) is { } code && IconFont.Value is { } font)
+        if (OsCommandIcons.WindowsGlyph(command) is { } code && IconFont.Value is { } font)
         {
             try
             {
                 var text = new FormattedText(code.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, EmSize, Brushes.Black);
                 shape = text.BuildGeometry(new Point(0, 0));
+                if (shape is null || shape.Bounds.Width <= 0 || shape.Bounds.Height <= 0)
+                    shape = null; // the font has no such glyph: the Material icon is drawn instead
             }
             catch (Exception unusable) when (unusable is InvalidOperationException or ArgumentException or NotSupportedException)
             {
@@ -46,6 +53,13 @@ internal static class OsGlyphs
         return shape;
     }
 
+    /// <summary>
+    /// True when Linux' icon theme or macOS' SF Symbols may have a picture for the command, so asking the system icon
+    /// provider is worthwhile. Commands the OS does not know never queue a lookup; Windows answers false (its pictures
+    /// are the font glyphs of <see cref="Get"/>).
+    /// </summary>
+    public static bool HasSystemPicture(string command) => OsCommandIcons.HasPicture(command, ThisSystem);
+
     /// <summary>The <see cref="SystemIconKey.Action"/> key of a command, allocated once.</summary>
     public static string ActionKey(string command)
     {
@@ -53,26 +67,6 @@ internal static class OsGlyphs
             ActionKeys[command] = key = SystemIconKey.Action(command);
         return key;
     }
-
-    /// <summary>Code points shared by Segoe Fluent Icons and Segoe MDL2 Assets.</summary>
-    private static char? CodePoint(string command) => command switch
-    {
-        "New" => '\uECC8',        // AddTo: the circled plus of Explorer's "New"
-        "Cut" => '\uE8C6',
-        "Copy" => '\uE8C8',
-        "Paste" => '\uE77F',
-        "Rename" => '\uE8AC',
-        "Share" => '\uE72D',
-        "Delete" => '\uE74D',
-        "Sort" => '\uE8CB',
-        "Group" => '\uF168',
-        "Layout" => '\uE8FD',     // BulletedList: Explorer's "View"
-        "More" => '\uE712',
-        "Properties" => '\uE946', // Info
-        "Download" => '\uE896',
-        "Upload" => '\uE898',
-        _ => null,
-    };
 
     private static Typeface? FindIconFont()
     {

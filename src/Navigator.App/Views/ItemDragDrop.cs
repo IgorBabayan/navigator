@@ -228,7 +228,7 @@ internal static class ItemDragDrop
             var entry = new MenuItem
             {
                 Header = text[key],
-                Icon = new Controls.IconView { Kind = icon, Width = 16, Height = 16 },
+                Icon = Controls.MenuIcon.Create(icon),
                 FontWeight = isDefault ? FontWeight.Bold : FontWeight.Normal,
             };
             entry.Click += async (_, _) => await run().ConfigureAwait(true);

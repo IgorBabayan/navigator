@@ -435,7 +435,7 @@ public sealed partial class MainWindow : Window
             return;
         var menu = new MenuFlyout { Placement = PlacementMode.TopEdgeAlignedLeft };
         foreach (var command in segment.Commands)
-            menu.Items.Add(new MenuItem { Header = command.Title, Icon = new IconView { Kind = command.IconKey, Width = 16, Height = 16 }, Command = command.Command });
+            menu.Items.Add(new MenuItem { Header = command.Title, Icon = MenuIcon.Create(command.IconKey), Command = command.Command });
         menu.ShowAt(button);
     }
 

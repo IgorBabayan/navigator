@@ -345,9 +345,9 @@ public sealed partial class PaneView : UserControl
             toggles.Add(toggle);
         }
 
-        var left = new MenuItem { Icon = new Controls.IconView { Kind = "ChevronLeft", Width = 16, Height = 16 } };
-        var right = new MenuItem { Icon = new Controls.IconView { Kind = "ChevronRight", Width = 16, Height = 16 } };
-        var reset = new MenuItem { Icon = new Controls.IconView { Kind = "Undo", Width = 16, Height = 16 } };
+        var left = new MenuItem { Icon = Controls.MenuIcon.Create("ChevronLeft") };
+        var right = new MenuItem { Icon = Controls.MenuIcon.Create("ChevronRight") };
+        var reset = new MenuItem { Icon = Controls.MenuIcon.Create("Undo") };
         left.Click += (_, _) => StepColumn(header.ColumnId, -1);
         right.Click += (_, _) => StepColumn(header.ColumnId, +1);
         reset.Click += (_, _) =>
@@ -1341,7 +1341,7 @@ public sealed partial class PaneView : UserControl
             var entry = new MenuItem
             {
                 Header = handler.IsDefault ? $"{handler.DisplayName} ({Text["OpenWith.Default"]})" : handler.DisplayName,
-                Icon = new Controls.IconView { Kind = "ApplicationOutline", Width = 16, Height = 16 },
+                Icon = Controls.MenuIcon.Create("ApplicationOutline"),
             };
             entry.Click += async (_, _) => await _services.Launcher.OpenWithAsync(item.FullPath, captured).ConfigureAwait(true);
             menu.Items.Add(entry);
@@ -1351,7 +1351,7 @@ public sealed partial class PaneView : UserControl
             menu.Items.Add(new MenuItem { Header = Text["OpenWith.NoApplications"], IsEnabled = false });
 
         menu.Items.Add(new Separator());
-        var choose = new MenuItem { Header = Text["OpenWith.Choose"], Icon = new Controls.IconView { Kind = "Search", Width = 16, Height = 16 } };
+        var choose = new MenuItem { Header = Text["OpenWith.Choose"], Icon = Controls.MenuIcon.Create("Search") };
         choose.Click += async (_, _) => await (_pane?.ChooseApplicationCommand.ExecuteAsync(item.FullPath) ?? Task.CompletedTask).ConfigureAwait(true);
         menu.Items.Add(choose);
         menu.Open(this);
