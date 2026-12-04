@@ -130,7 +130,7 @@ public sealed class IconView : Control
                 return;
             }
 
-            if (SystemIcons.IsSupported && TryRenderSystemIcon(context, OsGlyphs.ActionKey(command), size))
+            if (SystemIcons.IsSupported && OsGlyphs.HasSystemPicture(command) && TryRenderSystemIcon(context, OsGlyphs.ActionKey(command), size))
                 return;
         }
 

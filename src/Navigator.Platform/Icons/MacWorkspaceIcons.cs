@@ -150,25 +150,8 @@ internal sealed unsafe partial class MacWorkspaceIcons : ISystemIconProvider, ID
         }
     }
 
-    /// <summary>SF Symbols (macOS 11+) for toolbar commands, as Finder's own toolbar uses them.</summary>
-    private static string? SymbolFor(string command) => command switch
-    {
-        "New" => "plus.circle",
-        "Cut" => "scissors",
-        "Copy" => "doc.on.doc",
-        "Paste" => "doc.on.clipboard",
-        "Rename" => "pencil",
-        "Delete" => "trash",
-        "Share" => "square.and.arrow.up",
-        "Sort" => "arrow.up.arrow.down",
-        "Group" => "square.grid.3x1.below.line.grid.1x2",
-        "Layout" => "list.bullet",
-        "More" => "ellipsis.circle",
-        "Properties" => "info.circle",
-        "Download" => "arrow.down.circle",
-        "Upload" => "arrow.up.circle",
-        _ => null,
-    };
+    /// <summary>SF Symbols (macOS 11+) for menu and toolbar commands, as Finder uses them (<see cref="OsCommandIcons"/>).</summary>
+    private static string? SymbolFor(string command) => OsCommandIcons.MacSymbol(command);
 
     /// <summary>A symbol drawn black into a square, centred with its aspect ratio kept; the UI tints it (template image).</summary>
     private static SystemIconImage? RenderSymbol(string symbol, int size)

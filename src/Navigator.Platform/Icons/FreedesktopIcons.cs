@@ -110,25 +110,8 @@ internal sealed partial class FreedesktopIcons : ISystemIconProvider, IDisposabl
         return Directory.Exists(path) ? ["folder"] : _namesByType.GetOrAdd(Path.GetExtension(path).ToLowerInvariant(), NamesForType);
     }
 
-    /// <summary>freedesktop action icon names for toolbar commands; the recolorable symbolic variant first.</summary>
-    private static string[] ActionNames(string command) => command switch
-    {
-        "New" => ["list-add-symbolic", "document-new-symbolic", "list-add", "document-new"],
-        "Cut" => ["edit-cut-symbolic", "edit-cut"],
-        "Copy" => ["edit-copy-symbolic", "edit-copy"],
-        "Paste" => ["edit-paste-symbolic", "edit-paste"],
-        "Rename" => ["edit-rename-symbolic", "document-edit-symbolic", "edit-rename", "document-edit"],
-        "Delete" => ["edit-delete-symbolic", "user-trash-symbolic", "edit-delete"],
-        "Share" => ["emblem-shared-symbolic", "document-send-symbolic", "emblem-shared"],
-        "Sort" => ["view-sort-ascending-symbolic", "view-sort-symbolic", "view-sort-ascending"],
-        "Group" => ["view-group-symbolic", "view-list-tree-symbolic", "view-group"],
-        "Layout" => ["view-list-details-symbolic", "view-list-symbolic", "view-list-details"],
-        "More" => ["view-more-symbolic", "open-menu-symbolic", "view-more-horizontal-symbolic", "application-menu"],
-        "Properties" => ["document-properties-symbolic", "document-properties"],
-        "Download" => ["folder-download-symbolic", "download-symbolic"],
-        "Upload" => ["document-send-symbolic", "upload-symbolic"],
-        _ => [],
-    };
+    /// <summary>freedesktop action icon names for menu and toolbar commands (<see cref="OsCommandIcons"/>); the recolorable symbolic variant first.</summary>
+    private static string[] ActionNames(string command) => OsCommandIcons.FreedesktopNames(command);
 
     private static string[] StockNames(SystemIconKind kind) => kind switch
     {

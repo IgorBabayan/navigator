@@ -93,7 +93,7 @@ public sealed partial class SidebarView : UserControl
                 Header = command.Title,
                 Command = command.Command,
                 Tag = PluginItemTag,
-                Icon = new Controls.IconView { Kind = command.IconKey, Width = 16, Height = 16 },
+                Icon = Controls.MenuIcon.Create(command.IconKey),
             };
             if (command.IsDestructive)
                 menuItem.Classes.Add("destructive");
@@ -393,7 +393,7 @@ public sealed partial class HomeView : UserControl
                 Header = tool.Title,
                 Command = tool.Command,
                 Tag = ToolItemTag,
-                Icon = new Controls.IconView { Kind = tool.IconKey, Width = 16, Height = 16 },
+                Icon = Controls.MenuIcon.Create(tool.IconKey),
             });
         }
     }

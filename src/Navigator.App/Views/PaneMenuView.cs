@@ -117,8 +117,10 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
         {
             // Windows 11 look: the icon over a short caption. Plain panel + text block, no templates, so the strip stays cheap.
             var face = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
-            // The strip's commands (Cut, Copy, Paste, Rename, Delete, Properties) use the OS's own pictures.
-            face.Children.Add(new IconView { Kind = action.Glyph, OsGlyph = action.Glyph, Width = GlyphSize, Height = GlyphSize, HorizontalAlignment = HorizontalAlignment.Center });
+            // The strip's commands (Cut, Copy, Paste, Rename, Delete, Properties) use the OS's own pictures, like every row.
+            var glyph = MenuIcon.Create(action.Glyph);
+            glyph.HorizontalAlignment = HorizontalAlignment.Center;
+            face.Children.Add(glyph);
             face.Children.Add(new TextBlock { Text = action.StripCaption, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
             var tool = new Button
             {
@@ -257,7 +259,11 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
 
         if (entry.Glyph is null && entry.SystemIcon is null)
             return null;
-        var glyph = new IconView { Kind = entry.Glyph, SystemIcon = entry.SystemIcon, Width = GlyphSize, Height = GlyphSize };
+        // Command rows draw the OS's own picture where it has one. An application's or file type's picture (SystemIcon)
+        // and a tag's color (Tint, which belongs to Navigator's shape) are kept as they are.
+        var glyph = entry.SystemIcon is null && entry.Tint is null
+            ? MenuIcon.Create(entry.Glyph)
+            : new IconView { Kind = entry.Glyph, SystemIcon = entry.SystemIcon, Width = GlyphSize, Height = GlyphSize };
         if (entry.Tint is { } tint && Color.TryParse(tint, out var color))
             glyph.Foreground = new ImmutableSolidColorBrush(color); // tags show in their own color
         return glyph;
