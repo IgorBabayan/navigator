@@ -38,7 +38,7 @@ public sealed class BackgroundWorkScheduler : IAsyncDisposable
 
     /// <summary>Queues work. Items whose token is already cancelled when dequeued are dropped without running.</summary>
     public void Schedule(WorkPriority priority, Func<CancellationToken, ValueTask> work, CancellationToken cancellationToken = default)
-        => TrySchedule(priority, work, cancellationToken, abandon: null);
+        => TrySchedule(priority, work, abandon: null, cancellationToken);
 
     /// <summary>
     /// Runs <paramref name="work"/> on a worker. The returned task is cancelled when <paramref name="cancellationToken"/> is
@@ -57,17 +57,17 @@ public sealed class BackgroundWorkScheduler : IAsyncDisposable
             request.Registration = cancellationToken.UnsafeRegister(static state => ((Request<T>)state!).Completion.TrySetCanceled(), request);
         }
 
-        if (!TrySchedule(priority, request.RunAsync, cancellationToken, request))
+        if (!TrySchedule(priority, request.RunAsync, request, cancellationToken))
             request.Abandon(); // shut down: never leave the caller waiting forever
 
         return request.Completion.Task;
     }
 
-    private bool TrySchedule(WorkPriority priority, Func<CancellationToken, ValueTask> work, CancellationToken cancellationToken, IAbandonable? abandon)
+    private bool TrySchedule(WorkPriority priority, Func<CancellationToken, ValueTask> work, IAbandonable? abandon, CancellationToken cancellationToken)
     {
         if (_shutdown.IsCancellationRequested)
             return false;
-        if (!_queues[(int)priority].Writer.TryWrite(new WorkItem(work, cancellationToken, abandon)))
+        if (!_queues[(int)priority].Writer.TryWrite(new WorkItem(work, abandon, cancellationToken)))
             return false;
         _signal.Release();
         return true;
@@ -178,5 +178,5 @@ public sealed class BackgroundWorkScheduler : IAsyncDisposable
         }
     }
 
-    private readonly record struct WorkItem(Func<CancellationToken, ValueTask> Work, CancellationToken CancellationToken, IAbandonable? Abandon);
+    private readonly record struct WorkItem(Func<CancellationToken, ValueTask> Work, IAbandonable? Abandon, CancellationToken CancellationToken);
 }
