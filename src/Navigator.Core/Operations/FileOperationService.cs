@@ -200,28 +200,12 @@ public sealed class FileOperationService
             throw new FileNotFoundException($"'{path}' no longer exists.", path);
 
         var caseOnly = string.Equals(path, target, StringComparison.OrdinalIgnoreCase);
-        if (ItemInfo.AnyExists(target) && !caseOnly)
-            throw new OperationStepException(FileOperationErrorKind.AlreadyExists, $"'{newName}' already exists.");
-
         if (caseOnly)
-        {
-            // Case-insensitive volumes report the target as existing (it is the same item): go through a temporary name.
-            var temporary = Path.Combine(parent, $".{Guid.NewGuid():N}.rename");
-            MoveItem(path, temporary, info.IsDirectory);
-            try
-            {
-                MoveItem(temporary, target, info.IsDirectory);
-            }
-            catch
-            {
-                MoveItem(temporary, path, info.IsDirectory);
-                throw;
-            }
-        }
+            RenameCaseOnly(path, target, newName, info.IsDirectory);
+        else if (ItemInfo.AnyExists(target))
+            throw new OperationStepException(FileOperationErrorKind.AlreadyExists, $"'{newName}' already exists.");
         else
-        {
             MoveItem(path, target, info.IsDirectory);
-        }
 
         if (recordUndo)
             Undo.Record(new RenameRecord(path, target));
@@ -266,6 +250,74 @@ public sealed class FileOperationService
             return;
         Undo.Record(done.Count == 1 ? done[0] : new BatchRenameRecord(done));
         ItemsRelocated?.Invoke(this, [.. done.Select(r => (r.OriginalPath, r.RenamedPath))]);
+    }
+
+    /// <summary>
+    /// "logo.png" → "Logo.png". Moved in one step first: Windows and macOS rename to another spelling of the same name
+    /// directly, so the item never carries another name, not even for a moment. Only when the system refuses does it go
+    /// through a hidden temporary name, which keeps the item's extension and is never listed (".navigator-partial"). On a
+    /// case-sensitive volume where "Logo.png" is a different item, the rename is refused as "already exists".
+    /// </summary>
+    private static void RenameCaseOnly(string path, string target, string newName, bool isDirectory)
+    {
+        var parent = Path.GetDirectoryName(path)!;
+        if (PathUtil.TryGetNameOnDisk(parent, newName, caseSensitive: true) is not null)
+            throw new OperationStepException(FileOperationErrorKind.AlreadyExists, $"'{newName}' already exists.");
+
+        try
+        {
+            MoveItem(path, target, isDirectory);
+            return;
+        }
+        catch (IOException) when (ItemInfo.AnyExists(path) && !string.Equals(PathUtil.TryGetNameOnDisk(parent, newName), newName, StringComparison.Ordinal))
+        {
+            // Not renamed (the system wants distinct names): through a temporary name below.
+        }
+
+        var temporary = Path.Combine(parent, CaseRenameTemporaryName(Path.GetFileName(path)));
+        MoveItem(path, temporary, isDirectory);
+        try
+        {
+            MoveWithRetry(temporary, target, isDirectory);
+        }
+        catch
+        {
+            // Never leave the item under the temporary name: put the original name back.
+            MoveWithRetry(temporary, path, isDirectory);
+            throw;
+        }
+    }
+
+    /// <summary>A hidden name that keeps the extension, fits the 255-character limit and is never shown in a list.</summary>
+    internal static string CaseRenameTemporaryName(string name)
+    {
+        const string Suffix = SafeFileCopier.TemporaryMarker;
+        var unique = Guid.NewGuid().ToString("N")[..12];
+        var extension = Path.GetExtension(name);
+        var room = 255 - 1 - unique.Length - 1 - Suffix.Length - extension.Length;
+        var stem = Path.GetFileNameWithoutExtension(name);
+        if (room < 1)
+            return $".{unique}{Suffix}";
+        if (stem.Length > room)
+            stem = stem[..room];
+        return $".{stem}.{unique}{extension}{Suffix}";
+    }
+
+    /// <summary>A move that a moment's lock (indexer, antivirus, thumbnailer) does not fail; only used on the rare second step.</summary>
+    private static void MoveWithRetry(string from, string to, bool isDirectory)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                MoveItem(from, to, isDirectory);
+                return;
+            }
+            catch (Exception locked) when (attempt < 4 && locked is IOException or UnauthorizedAccessException && ItemInfo.AnyExists(from))
+            {
+                Thread.Sleep(50 * attempt);
+            }
+        }
     }
 
     private static void MoveItem(string from, string to, bool isDirectory)

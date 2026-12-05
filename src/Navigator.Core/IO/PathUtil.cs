@@ -27,6 +27,45 @@ public static class PathUtil
 
     public static bool IsWindows => OperatingSystem.IsWindows();
 
+    private static readonly EnumerationOptions ExactNameLookup = new()
+    {
+        MatchCasing = MatchCasing.CaseInsensitive,
+        MatchType = MatchType.Simple,
+        AttributesToSkip = 0,
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+    };
+
+    /// <summary>
+    /// The name as the file system spells it now for an entry of <paramref name="directory"/> whose name equals
+    /// <paramref name="name"/> ignoring case: "Logo.png" for "logo.png" after a case-only rename. Null when there is none.
+    /// When <paramref name="caseSensitive"/> is true, only an entry spelled exactly like <paramref name="name"/> counts.
+    /// One directory lookup (a single FindFirstFile on Windows); meant for rare cases, not for every item.
+    /// </summary>
+    public static string? TryGetNameOnDisk(string directory, string name, bool caseSensitive = false)
+    {
+        if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(name))
+            return null;
+        try
+        {
+            string? found = null;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(directory, name, ExactNameLookup))
+            {
+                var candidate = Path.GetFileName(entry);
+                if (string.Equals(candidate, name, StringComparison.Ordinal))
+                    return candidate; // spelled exactly so (case-sensitive volume with several spellings, or unchanged)
+                if (!caseSensitive && found is null && string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase))
+                    found = candidate; // the pattern may be a wildcard on Unix: only an equal name counts
+            }
+
+            return found;
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Returns the full path without a trailing separator (roots keep theirs: "C:\", "/").</summary>
     public static string Normalize(string path)
     {
