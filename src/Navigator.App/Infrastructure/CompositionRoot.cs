@@ -16,7 +16,6 @@ using Navigator.Presentation.Plugins;
 using Navigator.Presentation.Localization;
 using Navigator.Presentation.Services;
 using Navigator.Presentation.Settings;
-using Navigator.Presentation.SettingsPages;
 using Navigator.Presentation.Shell;
 using Navigator.Presentation.Updates;
 using Navigator.Updater;
@@ -183,11 +182,9 @@ internal static class CompositionRoot
                 Path.Combine(directories.CacheDirectory, "plugin-downloads"), Environment.GetEnvironmentVariable);
             return new PluginStoreClient(UpdateService.CreateHttpClient(configuration.CurrentVersion), options);
         });
-        services.AddTransient<PluginsViewModel>();
 
-        // Per window (ShellViewModel is created by WindowService via ActivatorUtilities so the root provider does not track it)
-        services.AddTransient<SettingsViewModel>();
-
+        // Per window: ShellViewModel, SettingsViewModel and PluginsViewModel are created by WindowService via ActivatorUtilities,
+        // so the root provider never tracks (and keeps alive) one instance per window opened.
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
     }
 }
