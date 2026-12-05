@@ -315,7 +315,9 @@ public sealed partial class PaneViewModel
         var filter = CurrentFilter();
         var removed = new List<string>();
         var added = new List<FileEntry>();
-        foreach (var name in batch.Deleted.Concat(batch.Created).Concat(batch.Changed).Distinct(StringComparer.Ordinal))
+        // One name per item: a case-only rename ("logo.png" → "Logo.png") must not leave the old spelling as a second row.
+        var directory = batch.DirectoryPath;
+        foreach (var name in DirectoryChangeNames.Distinct(batch, PathUtil.Comparer, changed => PathUtil.TryGetNameOnDisk(directory, changed)))
         {
             var path = Path.Combine(batch.DirectoryPath, name);
             if (_entries.ContainsKey(path))

@@ -399,6 +399,98 @@ public sealed class FileOperationTests
     }
 
     [TestMethod]
+    public void Rename_CaseOnlyChange_KeepsExtensionAndLeavesNoTemporaryItem()
+    {
+        using var temp = new TempDirectory();
+        var file = temp.CreateFile("logo.png", "pixels");
+        var (service, _) = Create(temp);
+
+        var renamed = service.Rename(file, "Logo.png");
+
+        Assert.AreEqual("Logo.png", Path.GetFileName(renamed));
+        CollectionAssert.AreEqual(new[] { "Logo.png" }, Directory.GetFileSystemEntries(temp.Path).Select(Path.GetFileName).Where(n => n != ".trash").ToArray());
+        Assert.AreEqual("pixels", File.ReadAllText(renamed));
+    }
+
+    [TestMethod]
+    public void Rename_CaseOnlyChange_OfAFolder()
+    {
+        using var temp = new TempDirectory();
+        var folder = temp.CreateDirectory("photos");
+        temp.CreateFile("photos/a.txt", "a");
+        var (service, _) = Create(temp);
+
+        var renamed = service.Rename(folder, "Photos");
+
+        Assert.AreEqual("Photos", Path.GetFileName(renamed));
+        CollectionAssert.AreEqual(new[] { "Photos" }, Directory.GetDirectories(temp.Path).Select(Path.GetFileName).Where(n => n != ".trash").ToArray());
+        Assert.AreEqual("a", File.ReadAllText(Path.Combine(renamed, "a.txt")));
+    }
+
+    [TestMethod]
+    public async Task Rename_CaseOnlyChange_IsUndoneToTheOldSpelling()
+    {
+        using var temp = new TempDirectory();
+        var file = temp.CreateFile("logo.png", "pixels");
+        var (service, _) = Create(temp);
+        service.Rename(file, "Logo.png");
+
+        Assert.AreEqual(UndoOutcome.Done, await service.UndoAsync(Skip));
+
+        Assert.AreEqual("logo.png", Path.GetFileName(Directory.GetFiles(temp.Path).Single()));
+    }
+
+    [TestMethod]
+    public void Rename_CaseOnlyChange_OntoAnotherItem_OnACaseSensitiveVolume_IsRefused()
+    {
+        using var temp = new TempDirectory();
+        var lower = temp.CreateFile("logo.png", "lower");
+        temp.CreateFile("Logo.png", "upper");
+        if (Directory.GetFiles(temp.Path).Length != 2)
+            Assert.Inconclusive("The volume is case-insensitive: two spellings are one item.");
+        var (service, _) = Create(temp);
+
+        var refused = Assert.ThrowsExactly<OperationStepException>(() => service.Rename(lower, "Logo.png"));
+
+        Assert.AreEqual(FileOperationErrorKind.AlreadyExists, refused.Kind);
+        Assert.AreEqual("lower", File.ReadAllText(lower));
+        Assert.AreEqual("upper", File.ReadAllText(temp.Combine("Logo.png")));
+        Assert.AreEqual(2, Directory.GetFiles(temp.Path).Length, "no temporary file is left behind");
+    }
+
+    [TestMethod]
+    public void CaseRenameTemporaryName_IsHiddenKeepsTheExtensionAndFits()
+    {
+        var name = FileOperationService.CaseRenameTemporaryName("logo.png");
+        StringAssert.StartsWith(name, ".logo.");
+        StringAssert.EndsWith(name, ".png" + SafeFileCopier.TemporaryMarker);
+        Assert.AreNotEqual(name, FileOperationService.CaseRenameTemporaryName("logo.png"));
+
+        var longest = new string('a', 251) + ".png";
+        var shortened = FileOperationService.CaseRenameTemporaryName(longest);
+        Assert.IsTrue(shortened.Length <= 255, shortened.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        StringAssert.EndsWith(shortened, ".png" + SafeFileCopier.TemporaryMarker);
+        StringAssert.EndsWith(FileOperationService.CaseRenameTemporaryName("x." + new string('e', 250)), SafeFileCopier.TemporaryMarker);
+        Assert.IsTrue(FileOperationService.CaseRenameTemporaryName("x." + new string('e', 250)).Length <= 255);
+    }
+
+    [TestMethod]
+    public void TryGetNameOnDisk_ReportsTheCurrentSpelling()
+    {
+        using var temp = new TempDirectory();
+        temp.CreateFile("Logo.png", "x");
+        temp.CreateDirectory("Photos");
+
+        Assert.AreEqual("Logo.png", PathUtil.TryGetNameOnDisk(temp.Path, "logo.png"));
+        Assert.AreEqual("Logo.png", PathUtil.TryGetNameOnDisk(temp.Path, "Logo.png", caseSensitive: true));
+        Assert.AreEqual("Photos", PathUtil.TryGetNameOnDisk(temp.Path, "PHOTOS"));
+        Assert.IsNull(PathUtil.TryGetNameOnDisk(temp.Path, "missing.png"));
+        Assert.IsNull(PathUtil.TryGetNameOnDisk(temp.Path, "*.png"), "a pattern is not a name");
+        Assert.IsNull(PathUtil.TryGetNameOnDisk(temp.Combine("nowhere"), "Logo.png"));
+        Assert.IsNull(PathUtil.TryGetNameOnDisk(temp.Path, string.Empty));
+    }
+
+    [TestMethod]
     public void Create_NeverTruncatesExistingFiles()
     {
         using var temp = new TempDirectory();
