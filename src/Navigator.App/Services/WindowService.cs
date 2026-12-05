@@ -5,6 +5,7 @@ using Navigator.App.Views;
 using Navigator.Core.Navigation;
 using Navigator.Core.Platform;
 using Navigator.Core.Settings;
+using Navigator.Presentation.Plugins;
 using Navigator.Presentation.Services;
 using Navigator.Presentation.Settings;
 using Navigator.Presentation.SettingsPages;
@@ -153,7 +154,10 @@ internal sealed class WindowService(IServiceProvider services, SettingsService s
     {
         if (_settingsWindow is null)
         {
-            var model = services.GetRequiredService<SettingsViewModel>();
+            // Not resolved from the container: a transient IDisposable (PluginsViewModel) resolved from the root provider is
+            // tracked until the app exits, so every opening of Settings kept one alive. The window owns both models and
+            // releases them on close (SettingsViewModel.Detach).
+            var model = ActivatorUtilities.CreateInstance<SettingsViewModel>(services, ActivatorUtilities.CreateInstance<PluginsViewModel>(services));
             _settingsWindow = new SettingsWindow { DataContext = model };
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             if (ActiveWindow is { } owner)

@@ -99,6 +99,9 @@ public sealed class DirectoryMonitor : IDisposable
                 var watcherFailed = false;
                 var started = Environment.TickCount64;
 
+                // One timer per batch, re-armed after every wake-up: a burst of thousands of events used to allocate a
+                // linked token source and a timer for each of them.
+                using var quiet = CancellationTokenSource.CreateLinkedTokenSource(token);
                 while (true)
                 {
                     while (reader.TryRead(out var raw))
@@ -112,12 +115,11 @@ public sealed class DirectoryMonitor : IDisposable
                         Coalesce(pending, raw.Kind, raw.Name);
                     }
 
-                    var elapsed = Environment.TickCount64 - started;
-                    if (elapsed >= _maxDelay.TotalMilliseconds)
+                    var remaining = (long)_maxDelay.TotalMilliseconds - (Environment.TickCount64 - started);
+                    if (remaining <= 0)
                         break;
 
-                    using var quiet = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    quiet.CancelAfter(_quietPeriod);
+                    quiet.CancelAfter(TimeSpan.FromMilliseconds(Math.Min((long)_quietPeriod.TotalMilliseconds, remaining)));
                     try
                     {
                         if (!await reader.WaitToReadAsync(quiet.Token).ConfigureAwait(false))

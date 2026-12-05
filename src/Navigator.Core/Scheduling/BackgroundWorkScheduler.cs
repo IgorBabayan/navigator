@@ -38,34 +38,39 @@ public sealed class BackgroundWorkScheduler : IAsyncDisposable
 
     /// <summary>Queues work. Items whose token is already cancelled when dequeued are dropped without running.</summary>
     public void Schedule(WorkPriority priority, Func<CancellationToken, ValueTask> work, CancellationToken cancellationToken = default)
-    {
-        if (_shutdown.IsCancellationRequested)
-            return;
-        _queues[(int)priority].Writer.TryWrite(new WorkItem(work, cancellationToken));
-        _signal.Release();
-    }
+        => TrySchedule(priority, work, cancellationToken, abandon: null);
 
+    /// <summary>
+    /// Runs <paramref name="work"/> on a worker. The returned task is cancelled when <paramref name="cancellationToken"/> is
+    /// cancelled first (even before the item is dequeued) or when the scheduler has been shut down.
+    /// </summary>
     public Task<T> ScheduleAsync<T>(WorkPriority priority, Func<CancellationToken, ValueTask<T>> work, CancellationToken cancellationToken = default)
     {
-        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Schedule(priority, async token =>
-        {
-            try
-            {
-                completion.TrySetResult(await work(token).ConfigureAwait(false));
-            }
-            catch (OperationCanceledException)
-            {
-                completion.TrySetCanceled(token);
-            }
-            catch (Exception ex)
-            {
-                completion.TrySetException(ex);
-            }
-        }, cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<T>(cancellationToken);
 
-        cancellationToken.Register(static state => ((TaskCompletionSource<T>)state!).TrySetCanceled(), completion);
-        return completion.Task;
+        var request = new Request<T>(work);
+        if (cancellationToken.CanBeCanceled)
+        {
+            // Released as soon as the request completes: a long-lived token would otherwise keep every finished request
+            // (and its result, e.g. a decoded thumbnail) reachable through its callback list until it is cancelled or disposed.
+            request.Registration = cancellationToken.UnsafeRegister(static state => ((Request<T>)state!).Completion.TrySetCanceled(), request);
+        }
+
+        if (!TrySchedule(priority, request.RunAsync, cancellationToken, request))
+            request.Abandon(); // shut down: never leave the caller waiting forever
+
+        return request.Completion.Task;
+    }
+
+    private bool TrySchedule(WorkPriority priority, Func<CancellationToken, ValueTask> work, CancellationToken cancellationToken, IAbandonable? abandon)
+    {
+        if (_shutdown.IsCancellationRequested)
+            return false;
+        if (!_queues[(int)priority].Writer.TryWrite(new WorkItem(work, cancellationToken, abandon)))
+            return false;
+        _signal.Release();
+        return true;
     }
 
     private async Task WorkerLoopAsync()
@@ -83,8 +88,16 @@ public sealed class BackgroundWorkScheduler : IAsyncDisposable
 
                 try
                 {
-                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(shutdown, item.CancellationToken);
-                    await item.Work(linked.Token).ConfigureAwait(false);
+                    // Most work comes with a token of its own; only then is a linked source (two registrations) needed.
+                    if (item.CancellationToken.CanBeCanceled)
+                    {
+                        using var linked = CancellationTokenSource.CreateLinkedTokenSource(shutdown, item.CancellationToken);
+                        await item.Work(linked.Token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await item.Work(shutdown).ConfigureAwait(false);
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -116,9 +129,54 @@ public sealed class BackgroundWorkScheduler : IAsyncDisposable
     {
         await _shutdown.CancelAsync().ConfigureAwait(false);
         await Task.WhenAll(_workers).ConfigureAwait(false);
+
+        // Work still queued never runs: its awaiters are cancelled instead of waiting forever.
+        while (TryDequeue(out var item))
+            item.Abandon?.Abandon();
+
         _shutdown.Dispose();
         _signal.Dispose();
     }
 
-    private readonly record struct WorkItem(Func<CancellationToken, ValueTask> Work, CancellationToken CancellationToken);
+    private interface IAbandonable
+    {
+        /// <summary>The work will never run (scheduler shut down): cancel whoever waits for it.</summary>
+        void Abandon();
+    }
+
+    /// <summary>One <see cref="ScheduleAsync{T}"/> call: the work, its completion and the caller's token registration.</summary>
+    private sealed class Request<T>(Func<CancellationToken, ValueTask<T>> work) : IAbandonable
+    {
+        public TaskCompletionSource<T> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CancellationTokenRegistration Registration { get; set; }
+
+        public async ValueTask RunAsync(CancellationToken token)
+        {
+            try
+            {
+                Completion.TrySetResult(await work(token).ConfigureAwait(false));
+            }
+            catch (OperationCanceledException)
+            {
+                Completion.TrySetCanceled(token);
+            }
+            catch (Exception ex)
+            {
+                Completion.TrySetException(ex);
+            }
+            finally
+            {
+                Registration.Dispose();
+            }
+        }
+
+        public void Abandon()
+        {
+            Completion.TrySetCanceled();
+            Registration.Dispose();
+        }
+    }
+
+    private readonly record struct WorkItem(Func<CancellationToken, ValueTask> Work, CancellationToken CancellationToken, IAbandonable? Abandon);
 }

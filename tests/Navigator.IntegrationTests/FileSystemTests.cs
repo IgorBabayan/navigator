@@ -157,6 +157,46 @@ public sealed class MonitorTests
     }
 
     [TestMethod]
+    public async Task SteadyStreamOfChanges_IsFlushedWithinTheMaximumDelay()
+    {
+        // Events keep arriving faster than the quiet period: the batch must still be delivered once the maximum delay
+        // passes (the quiet-period timer is re-armed per wake-up, never pushed past the maximum).
+        using var temp = new TempDirectory();
+        var batches = new List<(long At, DirectoryChangeBatch Batch)>();
+        var clock = Stopwatch.StartNew();
+        using var monitor = new DirectoryMonitor(temp.Path, b =>
+        {
+            lock (batches)
+                batches.Add((clock.ElapsedMilliseconds, b));
+        }, quietPeriod: TimeSpan.FromMilliseconds(250), maxDelay: TimeSpan.FromMilliseconds(400));
+
+        var firstWrite = clock.ElapsedMilliseconds;
+        for (var i = 0; i < 40; i++)
+        {
+            temp.CreateFile($"stream{i:00}.txt");
+            await Task.Delay(50);
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        HashSet<string> created;
+        while (true)
+        {
+            lock (batches)
+                created = [.. batches.SelectMany(b => b.Batch.Created)];
+            if (created.Count == 40 || DateTime.UtcNow > deadline)
+                break;
+            await Task.Delay(50);
+        }
+
+        List<long> times;
+        lock (batches)
+            times = [.. batches.Select(b => b.At)];
+        Assert.IsTrue(created.Count == 40 || batches.Any(b => b.Batch.ResetRequired), "every created file is reported");
+        Assert.IsTrue(times.Count >= 2, "a continuous stream is split into several batches");
+        Assert.IsTrue(times[0] - firstWrite < 1500, $"the first batch waits for the maximum delay, not for the stream to end ({times[0] - firstWrite} ms)");
+    }
+
+    [TestMethod]
     public void Coalescing_Rules()
     {
         var pending = new Dictionary<string, ChangeKind>();
