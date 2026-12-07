@@ -77,6 +77,8 @@ public sealed class FileItemViewModel : ObservableObject
     private IReadOnlyList<TagChip> _tags = [];
     private long? _folderSize;
     private CancellationTokenSource? _thumbnailRequest;
+    private int _thumbnailPixelSize;
+    private int _requestedPixelSize;
     private PluginItemDecoration? _decoration;
 
     public FileItemViewModel(FileEntry entry, ItemDisplayContext context, TrashItem? trashItem = null)
@@ -250,35 +252,57 @@ public sealed class FileItemViewModel : ObservableObject
         OnPropertyChanged(nameof(SizeText));
     }
 
+    /// <summary>Pixel size the current <see cref="Thumbnail"/> was decoded at; 0 when there is none.</summary>
+    public int ThumbnailPixelSize => _thumbnailPixelSize;
+
     /// <summary>
     /// Called when the row becomes visible. Loading is cancelled if the row scrolls away first,
     /// so fast scrolling through thousands of images never queues thousands of decodes.
+    /// A thumbnail decoded for a smaller layout (Details → Large icons) is replaced by a sharper one; the smaller one
+    /// stays on screen until it arrives. A larger one is kept for smaller layouts: scaling down stays sharp and costs no decode.
     /// </summary>
     public async void RequestThumbnail(Services.IThumbnailProvider provider, int pixelSize)
     {
+        ArgumentNullException.ThrowIfNull(provider);
+        if (_thumbnail is not null && _thumbnailPixelSize >= pixelSize)
+            return;
+        if (_thumbnailRequest is not null)
+        {
+            if (_requestedPixelSize >= pixelSize)
+                return;
+            CancelThumbnail(); // a smaller decode is under way: the bigger one supersedes it
+        }
+
         // Remote entries would have to be downloaded first: they keep their type icon.
-        if (_thumbnail is not null || _thumbnailRequest is not null || Entry.IsRemote || !provider.CanCreateThumbnail(Entry))
+        if (Entry.IsRemote || !provider.CanCreateThumbnail(Entry))
             return;
 
         var request = new CancellationTokenSource();
         _thumbnailRequest = request;
+        _requestedPixelSize = pixelSize;
         try
         {
             var result = await provider.GetThumbnailAsync(Entry, pixelSize, request.Token).ConfigureAwait(true);
-            if (!request.IsCancellationRequested)
+            if (!request.IsCancellationRequested && result is not null)
+            {
+                _thumbnailPixelSize = pixelSize;
                 Thumbnail = result;
+            }
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
         {
-            // Unreadable or undecodable image: keep the type icon.
+            // Unreadable or undecodable image: keep the type icon (or the smaller thumbnail).
         }
         finally
         {
             if (ReferenceEquals(_thumbnailRequest, request))
+            {
                 _thumbnailRequest = null;
+                _requestedPixelSize = 0;
+            }
             request.Dispose();
         }
     }
@@ -347,6 +371,7 @@ public sealed class FileItemViewModel : ObservableObject
     {
         var request = _thumbnailRequest;
         _thumbnailRequest = null;
+        _requestedPixelSize = 0;
         try
         {
             request?.Cancel();

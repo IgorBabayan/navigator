@@ -8,7 +8,10 @@ using Navigator.Presentation.Services;
 
 namespace Navigator.App.Views.Rows;
 
-/// <summary>Starts thumbnail loading when a row becomes visible and cancels it when the row is recycled.</summary>
+/// <summary>
+/// Starts thumbnail loading when a row becomes visible and cancels it when the row is recycled. The item decides whether
+/// its current thumbnail is sharp enough for this layout's size, so a layout switch upgrades blurry ones.
+/// </summary>
 internal static class RowThumbnails
 {
     private static IThumbnailProvider? _provider;
@@ -17,7 +20,7 @@ internal static class RowThumbnails
 
     public static void Request(Visual row, FileItemViewModel? item)
     {
-        if (item is null || item.HasThumbnail)
+        if (item is null)
             return;
         var size = row.FindAncestorOfType<PaneView>()?.Pane?.ThumbnailPixelSize ?? 48;
         item.RequestThumbnail(Provider, size);
