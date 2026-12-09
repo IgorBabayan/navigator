@@ -103,6 +103,12 @@
   <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#FFFFFF" />
   <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#1AEBFF" />
   <SolidColorBrush x:Key="ScrollBarButtonArrowForeground" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPointerOver" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPressed" Color="#FFFFFF" />
+  <Color x:Key="ScrollBarThumbBackgroundColor">#FFFFFF</Color>
+  <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#000000" />
+  <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#000000" />
   <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#75E9FC" />
   <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#FFFFFF" />
   <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#000000" />

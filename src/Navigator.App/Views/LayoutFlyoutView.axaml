@@ -36,7 +36,8 @@
     </Style>
   </UserControl.Styles>
 
-  <StackPanel Spacing="10" Margin="12" Width="438">
+  <!-- No fixed width: the row of layout buttons sets it and the flyout (FlyoutPresenter.fitContent) grows to fit. -->
+  <StackPanel Spacing="10" Margin="12">
     <TextBlock Classes="layoutHeading" Text="{c:Tr Command.Layout}" />
     <StackPanel Orientation="Horizontal" Spacing="6">
       <Button Classes="subtle layoutChoice" ToolTip.Tip="{c:Tr Layout.Details}"

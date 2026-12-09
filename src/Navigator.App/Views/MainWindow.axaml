@@ -276,7 +276,7 @@
             </StackPanel>
             <Button.Flyout>
               <!-- Layout buttons, a size slider per kind of layout, hidden items and file extensions (LayoutFlyoutView) -->
-              <Flyout Placement="BottomEdgeAlignedLeft">
+              <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="fitContent">
                 <v:LayoutFlyoutView />
               </Flyout>
             </Button.Flyout>

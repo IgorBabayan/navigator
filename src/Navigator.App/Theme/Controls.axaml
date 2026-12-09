@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:c="using:Navigator.App.Controls">
+        xmlns:c="using:Navigator.App.Controls"
+        xmlns:sys="clr-namespace:System;assembly=System.Runtime">
   <!--
     Navigator control styles: an independently written Fluent-inspired restyle on top of the base templates.
     Only tokens from Tokens.axaml are used here.
@@ -268,12 +269,53 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Stroke}" />
     <Setter Property="Padding" Value="0" />
   </Style>
+  <!--
+    Flyouts that host a fixed-layout view (Layout): size the presenter to its content instead of Fluent's 456px width
+    cap, and never scroll sideways. Vertical scrolling stays Auto only as a fallback for a screen too short to fit it.
+  -->
+  <Style Selector="FlyoutPresenter.fitContent">
+    <Setter Property="MaxWidth" Value="{x:Static sys:Double.PositiveInfinity}" />
+    <Setter Property="MaxHeight" Value="{x:Static sys:Double.PositiveInfinity}" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+  </Style>
   <Style Selector="ToolTip">
     <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
     <Setter Property="FontSize" Value="{DynamicResource Font.Caption}" />
   </Style>
 
   <!-- ── Thin scroll bars and progress ────────────────────── -->
+  <!--
+    Windows 11 scroll bars on top of Fluent's template (no template of our own, so nothing extra is built per bar):
+    a 2px indicator while idle; on hover a 12px rounded track with a 6px pill thumb and small solid arrows.
+    Sizes and colors come from the ScrollBar* tokens in Tokens.axaml (and the high-contrast palettes).
+  -->
+  <Style Selector="ScrollBar:vertical /template/ Thumb">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb">
+    <Setter Property="Height" Value="6" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Rectangle#TrackRect">
+    <Setter Property="RadiusX" Value="6" />
+    <Setter Property="RadiusY" Value="6" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ RepeatButton#PART_LineUpButton PathIcon">
+    <Setter Property="Data" Value="M 0,6 L 4,0 L 8,6 Z" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ RepeatButton#PART_LineDownButton PathIcon">
+    <Setter Property="Data" Value="M 0,0 L 8,0 L 4,6 Z" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ RepeatButton#PART_LineUpButton PathIcon">
+    <Setter Property="Data" Value="M 6,0 L 6,8 L 0,4 Z" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ RepeatButton#PART_LineDownButton PathIcon">
+    <Setter Property="Data" Value="M 0,0 L 6,4 L 0,8 Z" />
+  </Style>
   <Style Selector="ProgressBar">
     <Setter Property="MinHeight" Value="3" />
     <Setter Property="Height" Value="3" />
