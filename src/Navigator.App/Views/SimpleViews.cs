@@ -418,3 +418,9 @@ public sealed partial class OperationsView : UserControl
 {
     public OperationsView() => InitializeComponent();
 }
+
+/// <summary>Toolbar "Layout" flyout: layout buttons, the size slider and the display switches (all bound).</summary>
+public sealed partial class LayoutFlyoutView : UserControl
+{
+    public LayoutFlyoutView() => InitializeComponent();
+}

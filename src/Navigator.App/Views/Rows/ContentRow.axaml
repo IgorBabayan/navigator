@@ -6,12 +6,13 @@
              x:Class="Navigator.App.Views.Rows.ContentRow"
              x:DataType="items:FileItemViewModel">
   <!-- Content layout (Explorer's "Content" view): a large icon or thumbnail, the name over its type and in-file details
-       (dimensions, length, authors), and on the right the modified date over the size. Kept flat like the other rows. -->
-  <c:RowSurface Classes="item" Classes.selected="{Binding IsSelected}" Height="56" ToolTip.Tip="{Binding FullPath}">
+       (dimensions, length, authors), and on the right the modified date over the size. Kept flat like the other rows.
+       Sizes follow the layout flyout's slider (resources set by PaneView). -->
+  <c:RowSurface Classes="item" Classes.selected="{Binding IsSelected}" Height="{DynamicResource Size.ContentRow}" ToolTip.Tip="{Binding FullPath}">
     <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="*,*" Margin="12,4" Opacity="{Binding ContentOpacity}">
       <Border Grid.RowSpan="2" Classes="rowCheck"><c:IconView Kind="Check" /></Border>
-      <Panel Grid.Column="1" Grid.RowSpan="2" Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center">
-        <c:IconView Kind="{Binding IconKey}" SystemIcon="{Binding SystemIconKey}" Badge="{Binding BadgeIcon}" BadgeTint="{Binding BadgeTint}" Width="32" Height="32" IsVisible="{Binding !HasThumbnail}" />
+      <Panel Grid.Column="1" Grid.RowSpan="2" Width="{DynamicResource Size.ContentPanel}" Height="{DynamicResource Size.ContentPanel}" Margin="0,0,12,0" VerticalAlignment="Center">
+        <c:IconView Kind="{Binding IconKey}" SystemIcon="{Binding SystemIconKey}" Badge="{Binding BadgeIcon}" BadgeTint="{Binding BadgeTint}" Width="{DynamicResource Size.ContentIcon}" Height="{DynamicResource Size.ContentIcon}" IsVisible="{Binding !HasThumbnail}" />
         <Image Source="{Binding Thumbnail, Converter={x:Static v:ImageConverter.Instance}}" IsVisible="{Binding HasThumbnail}" Stretch="Uniform" />
       </Panel>
       <TextBlock Grid.Column="2" Classes="itemName" Classes.encrypted="{Binding IsEncryptedTint}" Classes.compressed="{Binding IsCompressedTint}" Text="{Binding DisplayName}" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" Margin="0,0,12,1" />

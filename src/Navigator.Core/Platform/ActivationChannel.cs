@@ -10,7 +10,7 @@ namespace Navigator.Core.Platform;
 /// <c>Navigator --activate</c> signal it (<see cref="TrySignal"/>) and start Navigator only when nobody answers.
 /// An idle listener is one pending accept: no thread, no timer, no polling.
 /// A second launch of the app uses the same channel to hand its folder arguments to the running instance
-/// (see <c>SingleInstance</c> in the app).
+/// (see <see cref="InstanceGate"/>).
 /// </summary>
 public static class ActivationChannel
 {

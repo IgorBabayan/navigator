@@ -102,6 +102,10 @@
   <x:Double x:Key="Size.TitleBar">44</x:Double>
   <x:Double x:Key="Size.Icon">16</x:Double>
   <x:Double x:Key="Size.RowIcon">18</x:Double>
+  <!-- Content layout rows; PaneView overrides these (and Size.Row / Size.RowIcon) per pane for the layout size slider -->
+  <x:Double x:Key="Size.ContentRow">56</x:Double>
+  <x:Double x:Key="Size.ContentPanel">40</x:Double>
+  <x:Double x:Key="Size.ContentIcon">32</x:Double>
   <x:Double x:Key="Size.SidebarItem">36</x:Double>
 
   <!-- Spacing scale: 2, 4, 8, 12, 16, 24, 32 -->

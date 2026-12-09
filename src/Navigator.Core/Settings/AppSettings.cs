@@ -310,6 +310,9 @@ public sealed class FilesAndFoldersSettings
 
     public FolderLayout DefaultLayout { get; set; } = FolderLayout.Details;
 
+    /// <summary>Item size chosen with the layout flyout's slider, per kind of layout (see <c>LayoutSizing</c>).</summary>
+    public LayoutSizeSettings LayoutSizes { get; set; } = new();
+
     public SortColumn DefaultSortColumn { get; set; } = SortColumn.Name;
 
     public SortDirection DefaultSortDirection { get; set; } = SortDirection.Ascending;
@@ -349,6 +352,26 @@ public sealed class FilesAndFoldersSettings
     public List<ColumnSetting> PluginColumns { get; set; } = [];
 
     public const int MaxPluginColumns = 64;
+}
+
+/// <summary>
+/// Slider positions of the layout flyout, 0 = smallest. Details, list, cards and columns have five sizes (2 = the
+/// standard one, following Settings → Appearance → Density), content three, grid four (the four icon layouts).
+/// </summary>
+public sealed class LayoutSizeSettings
+{
+    public int Details { get; set; } = 2;
+
+    public int List { get; set; } = 2;
+
+    public int Cards { get; set; } = 2;
+
+    public int Content { get; set; } = 1;
+
+    /// <summary>The icon size the Grid button opens (small, medium, large, extra large).</summary>
+    public int Grid { get; set; } = 1;
+
+    public int Columns { get; set; } = 2;
 }
 
 public sealed class FolderViewPreference
