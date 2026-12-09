@@ -36,6 +36,16 @@
       <SolidColorBrush x:Key="Brush.Encrypted" Color="#13854A" />
       <SolidColorBrush x:Key="Brush.Compressed" Color="#1E5BD8" />
       <SolidColorBrush x:Key="Brush.ProgressTrack" Color="#14000000" />
+      <!-- Scroll bars (Fluent keys, Windows 11 ControlStrongFill colors) -->
+      <Color x:Key="ScrollBarThumbBackgroundColor">#72000000</Color>
+      <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#72000000" />
+      <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#8A000000" />
+      <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#A3000000" />
+      <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#F2F9F9F9" />
+      <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#F2F9F9F9" />
+      <SolidColorBrush x:Key="ScrollBarButtonArrowForeground" Color="#72000000" />
+      <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPointerOver" Color="#A3000000" />
+      <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPressed" Color="#72000000" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="Color.Window">#202020</Color>
@@ -65,6 +75,15 @@
       <SolidColorBrush x:Key="Brush.Encrypted" Color="#5FD38D" />
       <SolidColorBrush x:Key="Brush.Compressed" Color="#7AA7FF" />
       <SolidColorBrush x:Key="Brush.ProgressTrack" Color="#1FFFFFFF" />
+      <Color x:Key="ScrollBarThumbBackgroundColor">#8BFFFFFF</Color>
+      <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#8BFFFFFF" />
+      <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#A8FFFFFF" />
+      <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#C8FFFFFF" />
+      <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#F22C2C2C" />
+      <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#F22C2C2C" />
+      <SolidColorBrush x:Key="ScrollBarButtonArrowForeground" Color="#8BFFFFFF" />
+      <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPointerOver" Color="#C8FFFFFF" />
+      <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPressed" Color="#8BFFFFFF" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
@@ -124,6 +143,17 @@
   <CornerRadius x:Key="Radius.Tab">8,8,0,0</CornerRadius>
   <CornerRadius x:Key="Radius.Layer">8,0,0,0</CornerRadius>
   <CornerRadius x:Key="Radius.Pill">2</CornerRadius>
+
+  <!--
+    Scroll bar geometry (Fluent keys): 12px bar instead of Fluent's 16px. The idle thumb is the 6px pill scaled to a
+    2px line at the bar's outer edge; the arrow buttons have no background, only their glyph changes on hover.
+  -->
+  <x:Double x:Key="ScrollBarSize">12</x:Double>
+  <x:Double x:Key="ScrollBarButtonArrowIconFontSize">8</x:Double>
+  <TransformOperations x:Key="VerticalSmallScrollThumbScaleTransform">scaleX(0.3333)</TransformOperations>
+  <TransformOperations x:Key="HorizontalSmallScrollThumbScaleTransform">scaleY(0.3333)</TransformOperations>
+  <SolidColorBrush x:Key="ScrollBarButtonBackgroundPointerOver" Color="Transparent" />
+  <SolidColorBrush x:Key="ScrollBarButtonBackgroundPressed" Color="Transparent" />
 
   <!-- Elevation -->
   <BoxShadows x:Key="Shadow.Flyout">0 8 16 0 #24000000</BoxShadows>
