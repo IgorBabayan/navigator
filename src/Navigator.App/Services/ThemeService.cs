@@ -243,12 +243,13 @@ internal sealed class ThemeService(SettingsService settings)
 
     private static void ApplyDensity(Application app, InterfaceDensity density, double fontScale)
     {
-        var (row, control, tab) = density switch
+        var (control, tab) = density switch
         {
-            InterfaceDensity.Compact => (26.0, 28.0, 32.0),
-            InterfaceDensity.Comfortable => (40.0, 36.0, 40.0),
-            _ => (32.0, 32.0, 36.0),
+            InterfaceDensity.Compact => (28.0, 32.0),
+            InterfaceDensity.Comfortable => (36.0, 40.0),
+            _ => (32.0, 36.0),
         };
+        var row = Navigator.Core.Interaction.LayoutSizing.DensityRowHeight(density);
 
         app.Resources["Size.Row"] = row;
         app.Resources["Size.Control"] = control;

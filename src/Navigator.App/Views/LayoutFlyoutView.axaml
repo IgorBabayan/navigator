@@ -1,0 +1,100 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Navigator.App.Controls"
+             xmlns:vm="using:Navigator.Presentation.Shell"
+             xmlns:i="using:Navigator.Core.Interaction"
+             x:Class="Navigator.App.Views.LayoutFlyoutView"
+             x:DataType="vm:ShellViewModel">
+  <!--
+    Toolbar "Layout" flyout: one button per kind of layout, a size slider for the current one (each kind remembers its
+    own size), and the two display switches people reach for while choosing a layout. Everything binds to the active
+    pane; the flyout holds no state of its own.
+  -->
+  <UserControl.Styles>
+    <Style Selector="Button.layoutChoice">
+      <Setter Property="Width" Value="68" />
+      <Setter Property="Height" Value="64" />
+      <Setter Property="Padding" Value="2,6" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.layoutChoice /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Hover}" />
+    </Style>
+    <Style Selector="Button.layoutChoice.checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Accent.SubtleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent.Brush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.layoutChoice.checked c|IconView">
+      <Setter Property="Foreground" Value="{DynamicResource Accent.Brush}" />
+    </Style>
+    <Style Selector="TextBlock.layoutHeading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="2,0,0,0" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Spacing="10" Margin="12" Width="438">
+    <TextBlock Classes="layoutHeading" Text="{c:Tr Command.Layout}" />
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button Classes="subtle layoutChoice" ToolTip.Tip="{c:Tr Layout.Details}"
+              Classes.checked="{Binding ActivePane.LayoutFamily, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Details, FallbackValue=False}"
+              Command="{Binding ActivePane.SetLayoutFamilyCommand}" CommandParameter="{x:Static i:LayoutFamily.Details}">
+        <StackPanel Spacing="6"><c:IconView Kind="LayoutDetails" Width="22" Height="22" HorizontalAlignment="Center" />
+          <TextBlock Classes="caption" Text="{c:Tr Layout.Details}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
+      </Button>
+      <Button Classes="subtle layoutChoice" ToolTip.Tip="{c:Tr Layout.List}"
+              Classes.checked="{Binding ActivePane.LayoutFamily, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=List, FallbackValue=False}"
+              Command="{Binding ActivePane.SetLayoutFamilyCommand}" CommandParameter="{x:Static i:LayoutFamily.List}">
+        <StackPanel Spacing="6"><c:IconView Kind="LayoutList" Width="22" Height="22" HorizontalAlignment="Center" />
+          <TextBlock Classes="caption" Text="{c:Tr Layout.List}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
+      </Button>
+      <Button Classes="subtle layoutChoice" ToolTip.Tip="{c:Tr Layout.Cards}"
+              Classes.checked="{Binding ActivePane.LayoutFamily, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Cards, FallbackValue=False}"
+              Command="{Binding ActivePane.SetLayoutFamilyCommand}" CommandParameter="{x:Static i:LayoutFamily.Cards}">
+        <StackPanel Spacing="6"><c:IconView Kind="LayoutTiles" Width="22" Height="22" HorizontalAlignment="Center" />
+          <TextBlock Classes="caption" Text="{c:Tr Layout.Cards}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
+      </Button>
+      <Button Classes="subtle layoutChoice" ToolTip.Tip="{c:Tr Layout.Content}"
+              Classes.checked="{Binding ActivePane.LayoutFamily, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Content, FallbackValue=False}"
+              Command="{Binding ActivePane.SetLayoutFamilyCommand}" CommandParameter="{x:Static i:LayoutFamily.Content}">
+        <StackPanel Spacing="6"><c:IconView Kind="ViewAgendaOutline" Width="22" Height="22" HorizontalAlignment="Center" />
+          <TextBlock Classes="caption" Text="{c:Tr Layout.Content}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
+      </Button>
+      <Button Classes="subtle layoutChoice" ToolTip.Tip="{c:Tr Layout.Grid}"
+              Classes.checked="{Binding ActivePane.LayoutFamily, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Grid, FallbackValue=False}"
+              Command="{Binding ActivePane.SetLayoutFamilyCommand}" CommandParameter="{x:Static i:LayoutFamily.Grid}">
+        <StackPanel Spacing="6"><c:IconView Kind="LayoutGrid" Width="22" Height="22" HorizontalAlignment="Center" />
+          <TextBlock Classes="caption" Text="{c:Tr Layout.Grid}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
+      </Button>
+      <Button Classes="subtle layoutChoice" ToolTip.Tip="{c:Tr Layout.Columns}"
+              Classes.checked="{Binding ActivePane.LayoutFamily, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Columns, FallbackValue=False}"
+              Command="{Binding ActivePane.SetLayoutFamilyCommand}" CommandParameter="{x:Static i:LayoutFamily.Columns}">
+        <StackPanel Spacing="6"><c:IconView Kind="ViewColumn" Width="22" Height="22" HorizontalAlignment="Center" />
+          <TextBlock Classes="caption" Text="{c:Tr Layout.Columns}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
+      </Button>
+    </StackPanel>
+
+    <Separator Margin="0,2" />
+
+    <!-- Size of the current kind of layout: snaps to whole positions, so dragging changes the size only a few times. -->
+    <TextBlock Classes="layoutHeading" Text="{c:Tr Layout.Size}" />
+    <Slider Minimum="0" Maximum="{Binding ActivePane.LayoutSizeMaximum, FallbackValue=4}" Value="{Binding ActivePane.LayoutSizeValue, Mode=TwoWay}"
+            TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="Outside" SmallChange="1" LargeChange="1" Margin="4,0" />
+    <Grid ColumnDefinitions="*,*" Margin="4,-6,4,0">
+      <TextBlock Classes="caption secondary" Text="{c:Tr Layout.Smaller}" />
+      <TextBlock Grid.Column="1" Classes="caption secondary" Text="{c:Tr Layout.Larger}" HorizontalAlignment="Right" />
+    </Grid>
+
+    <Separator Margin="0,2" />
+
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="2,0,0,0">
+      <TextBlock Text="{c:Tr Layout.HiddenItems}" VerticalAlignment="Center" />
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowHiddenItems}" OnContent="{c:Tr Layout.On}" OffContent="{c:Tr Layout.Off}" />
+      <TextBlock Grid.Row="1" Text="{c:Tr Layout.FileExtensions}" VerticalAlignment="Center" />
+      <ToggleSwitch Grid.Row="1" Grid.Column="1" IsChecked="{Binding ShowFileExtensions}" OnContent="{c:Tr Layout.On}" OffContent="{c:Tr Layout.Off}" />
+    </Grid>
+  </StackPanel>
+</UserControl>

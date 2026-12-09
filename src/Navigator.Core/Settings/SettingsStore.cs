@@ -165,6 +165,7 @@ public sealed class SettingsStore
         settings.Performance.MaxBackgroundWorkers = Math.Clamp(settings.Performance.MaxBackgroundWorkers, 1, Environment.ProcessorCount);
         settings.Updates.CheckIntervalHours = Math.Clamp(settings.Updates.CheckIntervalHours, 0, 24 * 30);
         settings.FilesAndFolders.FolderViews ??= [];
+        settings.FilesAndFolders.LayoutSizes = Navigator.Core.Interaction.LayoutSizing.Sanitize(settings.FilesAndFolders.LayoutSizes);
         settings.FilesAndFolders.FolderTemplates ??= [];
         foreach (var key in settings.FilesAndFolders.FolderTemplates.Where(pair => pair.Value is null || string.IsNullOrWhiteSpace(pair.Key)
                      || !Enum.IsDefined(pair.Value.Template)).Select(pair => pair.Key).ToList())

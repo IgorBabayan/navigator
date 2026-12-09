@@ -171,6 +171,12 @@ public sealed partial class PaneView : UserControl
             // The tags column also follows Settings → Files and folders → "Show tags column".
             Dispatcher.UIThread.Post(() => Columns.ShowTags = _services.Settings.Current.FilesAndFolders.ShowFileTagsColumn);
         }
+
+        // A size slider moved (maybe in another pane showing the same kind of layout), or the density changed.
+        if (section is LayoutSizing.SettingsSection or "*")
+            Dispatcher.UIThread.Post(() => _pane?.OnLayoutSizesChanged());
+        if (section is "appearance" or "*")
+            Dispatcher.UIThread.Post(ApplyItemSizes);
     }
 
     /// <summary>Settings → Files and folders → "Show check boxes" (styles in PaneView.axaml key off this class).</summary>
@@ -220,6 +226,7 @@ public sealed partial class PaneView : UserControl
         pane.OpenWithRequested += OnOpenWithRequested;
         pane.InlineRenameRequested += OnInlineRenameRequested;
         pane.SetViewportWidth(Scroller.Bounds.Width > 0 ? Scroller.Bounds.Width : 800);
+        ApplyItemSizes();
         UpdateSortGlyphs();
         UpdateActiveIndicator();
     }
@@ -245,7 +252,55 @@ public sealed partial class PaneView : UserControl
             case nameof(PaneViewModel.Layout):
                 _ = CommitRenameAsync(move: 0, fromFocusLoss: true);
                 ApplyColumnsClass();
+                ApplyItemSizes();
                 break;
+            case nameof(PaneViewModel.LayoutSizeLevel):
+                ApplyItemSizes();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Row sizes of the layout flyout's slider: set as resources of this pane, which the row templates read with
+    /// DynamicResource, so a size change touches only the realized rows of this pane and costs nothing per row otherwise.
+    /// The middle position equals the density's row (the app-wide resource), so the default look is unchanged.
+    /// </summary>
+    private void ApplyItemSizes()
+    {
+        if (_pane is not { } pane)
+            return;
+        var family = pane.LayoutFamily;
+        var rowLevel = family is LayoutFamily.Details or LayoutFamily.List or LayoutFamily.Columns ? pane.LayoutSizeLevel : 2;
+        var contentLevel = family == LayoutFamily.Content ? pane.LayoutSizeLevel : 1;
+        var density = _services.Settings.Current.Appearance.Density;
+
+        var changed = SetSize("Size.Row", LayoutSizing.RowHeight(density, rowLevel));
+        changed |= SetSize("Size.RowIcon", LayoutSizing.RowIconSize(rowLevel));
+        changed |= SetSize("Size.ContentRow", LayoutSizing.ContentRowHeight(contentLevel));
+        changed |= SetSize("Size.ContentPanel", LayoutSizing.ContentPanelSize(contentLevel));
+        changed |= SetSize("Size.ContentIcon", LayoutSizing.ContentIconSize(contentLevel));
+        if (changed)
+            Dispatcher.UIThread.Post(RequestVisibleThumbnails, DispatcherPriority.Background);
+    }
+
+    private bool SetSize(string key, double value)
+    {
+        if (Resources.TryGetValue(key, out var current) && current is double old && old.Equals(value))
+            return false;
+        Resources[key] = value;
+        return true;
+    }
+
+    /// <summary>After a size change the rows on screen ask for a sharper thumbnail when theirs is now too small.</summary>
+    private void RequestVisibleThumbnails()
+    {
+        foreach (var container in ItemsHost.GetRealizedContainers())
+        {
+            foreach (var border in container.GetSelfAndVisualDescendants().OfType<Border>())
+            {
+                if (border.DataContext is FileItemViewModel item && border.Classes.Contains("item"))
+                    RowThumbnails.Request(border, item);
+            }
         }
     }
 
@@ -952,7 +1007,8 @@ public sealed partial class PaneView : UserControl
         }
 
         var columns = _pane.IsTileLayout ? Math.Max(1, _pane.TileColumns) : 1;
-        var page = Math.Max(1, (int)(Scroller.Viewport.Height / 32)) * columns;
+        var rowHeight = Resources.TryGetValue("Size.Row", out var row) && row is double height && height > 0 ? height : 32;
+        var page = Math.Max(1, (int)(Scroller.Viewport.Height / rowHeight)) * columns;
         int? delta = e.Key switch
         {
             Key.Down => columns,

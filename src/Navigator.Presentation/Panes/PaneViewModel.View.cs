@@ -28,6 +28,7 @@ public sealed partial class PaneViewModel
                 OnPropertyChanged(nameof(IsContentLayout));
                 OnPropertyChanged(nameof(TileWidth));
                 OnPropertyChanged(nameof(TileIconSize));
+                RaiseLayoutSize();
                 UpdateTileColumns();
                 RebuildRows();
                 SaveViewPreferences();
@@ -97,7 +98,7 @@ public sealed partial class PaneViewModel
         FolderLayout.MediumIcons => 120,
         FolderLayout.LargeIcons => 168,
         FolderLayout.ExtraLargeIcons => 272,
-        FolderLayout.Tiles => 260,
+        FolderLayout.Tiles => LayoutSizing.CardWidth(LayoutSizeLevel),
         _ => 120,
     };
 
@@ -107,12 +108,97 @@ public sealed partial class PaneViewModel
         FolderLayout.MediumIcons => 64,
         FolderLayout.LargeIcons => 112,
         FolderLayout.ExtraLargeIcons => 224,
-        FolderLayout.Tiles => 48,
+        FolderLayout.Tiles => LayoutSizing.CardIconSize(LayoutSizeLevel),
         _ => 64,
     };
 
     /// <summary>Pixel size thumbnails are decoded at for the current layout (never the full image).</summary>
-    public int ThumbnailPixelSize => (int)Math.Ceiling((IsTileLayout ? TileIconSize : IsContentLayout ? 40 : 20) * 2);
+    public int ThumbnailPixelSize => (int)Math.Ceiling((IsTileLayout ? TileIconSize
+        : IsContentLayout ? LayoutSizing.ContentPanelSize(LayoutSizeLevel)
+        : LayoutSizing.RowIconSize(LayoutSizeLevel) + 2) * 2);
+
+    /// <summary>The layout flyout's button that is checked.</summary>
+    public LayoutFamily LayoutFamily => LayoutSizing.FamilyOf(_layout);
+
+    /// <summary>Highest position of the layout flyout's size slider for the current layout.</summary>
+    public int LayoutSizeMaximum => LayoutSizing.LevelCount(LayoutFamily) - 1;
+
+    /// <summary>
+    /// The layout flyout's size slider (0 = smallest). Shared by every pane showing the same kind of layout and kept in
+    /// settings; for the grid it picks the icon layout itself, which is remembered per folder like any layout.
+    /// </summary>
+    public int LayoutSizeLevel
+    {
+        get => LayoutSizing.LevelOf(_layout, _services.Settings.Current.FilesAndFolders.LayoutSizes);
+        set
+        {
+            var family = LayoutFamily;
+            var level = LayoutSizing.Clamp(family, value);
+            if (level == LayoutSizeLevel)
+                return;
+            _services.Settings.Update(LayoutSizing.SettingsSection, s => LayoutSizing.Set(s.FilesAndFolders.LayoutSizes, family, level));
+            if (family == LayoutFamily.Grid)
+                Layout = LayoutSizing.GridLayout(level);
+            else
+                OnLayoutSizesChanged();
+        }
+    }
+
+    /// <summary>The slider's value (the slider works in doubles; it snaps to whole positions).</summary>
+    public double LayoutSizeValue
+    {
+        get => LayoutSizeLevel;
+        set
+        {
+            // While the layout changes the slider clamps its old value to the new range and writes it back: ignored.
+            if (!_raisingLayoutSize)
+                LayoutSizeLevel = (int)Math.Round(value);
+        }
+    }
+
+    /// <summary>The layout flyout's buttons: Grid returns to the icon size last chosen there.</summary>
+    public void SetLayoutFamily(LayoutFamily family)
+    {
+        if (family == LayoutFamily && family == LayoutFamily.Grid)
+            return; // already an icon layout: keep its size
+        Layout = LayoutSizing.LayoutFor(family, _services.Settings.Current.FilesAndFolders.LayoutSizes);
+    }
+
+    /// <summary>
+    /// A size slider moved (in this pane or another one): sizes bound by the view follow, cards re-flow their columns.
+    /// Cheap when nothing changed for this pane's layout.
+    /// </summary>
+    public void OnLayoutSizesChanged()
+    {
+        if (LayoutFamily == LayoutFamily.Grid)
+            return; // icon sizes come from the layout itself
+        OnPropertyChanged(nameof(LayoutSizeLevel));
+        OnPropertyChanged(nameof(LayoutSizeValue));
+        if (_layout != FolderLayout.Tiles)
+            return;
+        OnPropertyChanged(nameof(TileWidth));
+        OnPropertyChanged(nameof(TileIconSize));
+        if (UpdateTileColumns())
+            RebuildRows();
+    }
+
+    private bool _raisingLayoutSize;
+
+    private void RaiseLayoutSize()
+    {
+        _raisingLayoutSize = true;
+        try
+        {
+            OnPropertyChanged(nameof(LayoutFamily));
+            OnPropertyChanged(nameof(LayoutSizeMaximum));
+            OnPropertyChanged(nameof(LayoutSizeLevel));
+            OnPropertyChanged(nameof(LayoutSizeValue));
+        }
+        finally
+        {
+            _raisingLayoutSize = false;
+        }
+    }
 
     public int TileColumns => _tileColumns;
 
@@ -554,6 +640,7 @@ public sealed partial class PaneViewModel
         OnPropertyChanged(nameof(IsColumnsLayout));
         OnPropertyChanged(nameof(TileWidth));
         OnPropertyChanged(nameof(TileIconSize));
+        RaiseLayoutSize();
         OnPropertyChanged(nameof(Sort));
         OnPropertyChanged(nameof(SortColumn));
         OnPropertyChanged(nameof(IsSortDescending));

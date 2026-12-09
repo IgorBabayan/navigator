@@ -20,7 +20,8 @@ namespace Navigator.App.Services;
 /// <item><b>In process</b> (setting off, or neither of the above): the running app registers the key itself.</item>
 /// </list>
 /// Started after the first frame; re-applies only when the gesture or the setting changes. The app always listens on
-/// the activation channel (one pending accept), so <c>--activate</c> and the agent reach the running instance.
+/// the activation channel (one pending accept, opened by <see cref="SingleInstance"/> at process start), so
+/// <c>--activate</c>, the agent and a second launch reach the running instance.
 /// </summary>
 internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
 {
@@ -34,8 +35,6 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
     private readonly ILoginItemService _loginItems;
     private readonly IDesktopShortcutService _desktop;
     private readonly bool _agentSupported;
-    private readonly string _socketPath;
-    private IDisposable? _listener;
     private bool _started;
     private bool _disposed;
     private (string? Gesture, bool WhenClosed)? _applied;
@@ -52,7 +51,6 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
         _loginItems = loginItems;
         _desktop = desktop;
         _agentSupported = loginItems.IsSupported && Navigator.Platform.PlatformServices.SupportsShortcutAgent(platform);
-        _socketPath = ActivationChannel.SocketPath(directories);
     }
 
     public HotkeyRegistrationResult? State { get; private set; }
@@ -70,7 +68,7 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
             return;
         _started = true;
         _settings.Changed += OnSettingsChanged;
-        _ = ListenAsync();
+        Listen();
         Apply(force: true);
     }
 
@@ -84,25 +82,26 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
         _disposed = true;
         _settings.Changed -= OnSettingsChanged;
         _hotkey.Unregister();
-        _listener?.Dispose();
 
         // The agent and a desktop shortcut deliberately outlive the app: that is their purpose.
     }
 
-    private async Task ListenAsync()
+    /// <summary>
+    /// The instance gate has listened on the activation channel since the process claimed the lock; activations that
+    /// arrived during startup are delivered now.
+    /// </summary>
+    private void Listen()
     {
-        try
-        {
-            var listener = await Task.Run(() => ActivationChannel.Listen(_socketPath, folders => Dispatcher.UIThread.Post(() => Activate(folders)))).ConfigureAwait(true);
-            if (_disposed)
-                listener?.Dispose();
-            else
-                _listener = listener;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException or PlatformNotSupportedException)
-        {
-            _logger.LogWarning(ex, "Activation channel unavailable; the global shortcut works only while Navigator itself holds it");
-        }
+        if (SingleInstance.Current is not { } instance)
+            return;
+        instance.SetActivationHandler(folders => Dispatcher.UIThread.Post(() => Activate(folders)));
+        _ = ReportChannelAsync(instance);
+    }
+
+    private async Task ReportChannelAsync(InstanceGate instance)
+    {
+        if (!await instance.Listening.ConfigureAwait(false) && !_disposed)
+            _logger.LogWarning("Activation channel unavailable; the global shortcut works only while Navigator itself holds it");
     }
 
     private void OnSettingsChanged(object? sender, string section)

@@ -1,26 +1,19 @@
-using System.Diagnostics;
 using Navigator.Core.Platform;
 
 namespace Navigator.App.Services;
 
 /// <summary>
-/// One Navigator per user: the first process holds an exclusive lock on <c>instance.lock</c> in the cache folder for
-/// its whole life. A later launch (shortcut, executable, "Open with", <c>--activate</c>) hands its folder arguments to
-/// the running instance over the <see cref="ActivationChannel"/>, which brings its window to the front, and exits
-/// before Avalonia is touched.
-/// <para>
-/// Cost for the first instance is one file open; the OS drops the lock when the process ends, even after a crash, so
-/// there is nothing stale to clean up. A launch that finds the lock taken but nobody answering yet (the running
-/// instance is still starting, or is just exiting after an update) retries briefly and, should nobody ever answer,
-/// starts anyway rather than leave the user with nothing.
-/// </para>
+/// One Navigator per user (see <see cref="InstanceGate"/>): a later launch (shortcut, executable, "Open with",
+/// <c>--activate</c>) hands its folder arguments to the running instance, which comes to the front, and exits before
+/// Avalonia is touched. The running instance listens from the moment it claims the lock, so a launch during its startup
+/// is answered as soon as its first window exists.
 /// </summary>
 internal static class SingleInstance
 {
-    private const string LockFileName = "instance.lock";
     private static readonly TimeSpan WaitForRunningInstance = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(2);
-    private static FileStream? _lock;
+
+    /// <summary>The gate of this process once it is the instance; null before <see cref="Claim"/> or when it is not.</summary>
+    public static InstanceGate? Current { get; private set; }
 
     /// <summary>True when this process should start the app; false when a running instance was shown instead.</summary>
     public static bool Claim(string[] args)
@@ -35,62 +28,30 @@ internal static class SingleInstance
             return true;
         }
 
-        var lockPath = Path.Combine(directories.CacheDirectory, LockFileName);
-        if (TryLock(lockPath) is not false)
-            return true; // ours, or no lock possible at all (unwritable cache folder): start as before
-
-        // Launched by the user, this process may take the foreground right now: let the running instance use that.
-        if (OperatingSystem.IsWindows())
-            Navigator.Platform.Hotkeys.WindowsForeground.AllowForAnyProcess();
-
-        var socket = ActivationChannel.SocketPath(directories);
-        var folders = FolderArguments(args);
-        var started = Stopwatch.GetTimestamp();
-        while (true)
+        var gate = new InstanceGate(directories);
+        var claim = gate.Claim(FolderArguments(args), WaitForRunningInstance, AllowForeground);
+        if (claim != InstanceClaim.Start)
         {
-            if (ActivationChannel.TrySignal(socket, SignalTimeout, folders))
-                return false;
-            if (TryLock(lockPath) is not false)
-                return true; // the other instance has just exited
-            if (Stopwatch.GetElapsedTime(started) > WaitForRunningInstance)
-                return true;
-            Thread.Sleep(100);
+            gate.Dispose();
+            return false;
         }
+
+        Current = gate;
+        return true;
     }
 
     /// <summary>Lets the next launch become the instance (called when the app has shut down).</summary>
     public static void Release()
     {
-        _lock?.Dispose();
-        _lock = null;
+        Current?.Dispose();
+        Current = null;
     }
 
-    /// <summary>True: this process holds the lock. False: another process does. Null: locking is impossible here.</summary>
-    private static bool? TryLock(string path)
+    // Launched by the user, this process may take the foreground right now: let the running instance use that.
+    private static void AllowForeground()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-
-        try
-        {
-            // FileShare.None is an exclusive share mode on Windows and an exclusive flock() on Linux and macOS.
-            _lock = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1);
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
-        catch (IOException)
-        {
-            return false; // sharing violation (Windows) or lock held (Unix)
-        }
+        if (OperatingSystem.IsWindows())
+            Navigator.Platform.Hotkeys.WindowsForeground.AllowForAnyProcess();
     }
 
     /// <summary>Folders on the command line, resolved here: the running instance has a different working directory.</summary>

@@ -101,7 +101,14 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private void OnSettingsChanged(object? sender, string section)
     {
         if (section is "filesAndFolders" or "*")
-            _services.Dispatcher.Post(() => OnPropertyChanged(nameof(WindowTitle)));
+        {
+            _services.Dispatcher.Post(() =>
+            {
+                OnPropertyChanged(nameof(WindowTitle));
+                OnPropertyChanged(nameof(ShowHiddenItems));
+                OnPropertyChanged(nameof(ShowFileExtensions));
+            });
+        }
     }
 
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
@@ -447,9 +454,38 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         SelectedTab = Tabs[index];
     }
 
+    /// <summary>The layout flyout's "Hidden items" switch (also Ctrl+H).</summary>
+    public bool ShowHiddenItems
+    {
+        get => _services.Settings.Current.FilesAndFolders.ShowHiddenItems;
+        set
+        {
+            if (value != ShowHiddenItems)
+                ToggleHiddenItems();
+        }
+    }
+
+    /// <summary>The layout flyout's "File extensions" switch: every pane lists again with the new names.</summary>
+    public bool ShowFileExtensions
+    {
+        get => _services.Settings.Current.FilesAndFolders.ShowFileExtensions;
+        set
+        {
+            if (value == ShowFileExtensions)
+                return;
+            _services.Settings.Update("filesAndFolders", s => s.FilesAndFolders.ShowFileExtensions = value);
+            RefreshAllPanes();
+        }
+    }
+
     private void ToggleHiddenItems()
     {
         _services.Settings.Update("filesAndFolders", s => s.FilesAndFolders.ShowHiddenItems = !s.FilesAndFolders.ShowHiddenItems);
+        RefreshAllPanes();
+    }
+
+    private void RefreshAllPanes()
+    {
         foreach (var tab in Tabs)
         {
             tab.Primary.Refresh();

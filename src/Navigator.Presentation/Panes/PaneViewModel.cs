@@ -82,6 +82,7 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
         NavigateToBreadcrumbCommand = new RelayCommand<BreadcrumbViewModel>(NavigateToBreadcrumb);
         InitializeAddressCommands();
         SetLayoutCommand = new RelayCommand<FolderLayout>(l => Layout = l);
+        SetLayoutFamilyCommand = new RelayCommand<Navigator.Core.Interaction.LayoutFamily>(SetLayoutFamily);
         SortByCommand = new RelayCommand<SortColumn>(SortBy);
         SetGroupByCommand = new RelayCommand<GroupBy>(g => GroupBy = g);
         ToggleSortDirectionCommand = new RelayCommand(() => Sort = Sort with { Direction = Sort.Direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending });
@@ -292,6 +293,9 @@ public sealed partial class PaneViewModel : ObservableObject, IDisposable
     public IRelayCommand<BreadcrumbViewModel> NavigateToBreadcrumbCommand { get; }
 
     public IRelayCommand<FolderLayout> SetLayoutCommand { get; }
+
+    /// <summary>The layout flyout's buttons (see <see cref="SetLayoutFamily"/>).</summary>
+    public IRelayCommand<Navigator.Core.Interaction.LayoutFamily> SetLayoutFamilyCommand { get; }
 
     public IRelayCommand<SortColumn> SortByCommand { get; }
 

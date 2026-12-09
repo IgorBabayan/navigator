@@ -275,17 +275,10 @@
               <TextBlock Classes="toolbarLabel" Text="{c:Tr Command.Layout}" VerticalAlignment="Center" />
             </StackPanel>
             <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                <MenuItem c:MenuIcon.Kind="LayoutDetails" Header="{c:Tr Layout.Details}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Details, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.Details}" />
-                <MenuItem c:MenuIcon.Kind="LayoutList" Header="{c:Tr Layout.List}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=List, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.List}" />
-                <MenuItem c:MenuIcon.Kind="LayoutTiles" Header="{c:Tr Layout.Tiles}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Tiles, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.Tiles}" />
-                <MenuItem c:MenuIcon.Kind="ViewAgendaOutline" Header="{c:Tr Layout.Content}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Content, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.Content}" />
-                <MenuItem c:MenuIcon.Kind="ViewComfy" Header="{c:Tr Layout.SmallIcons}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=SmallIcons, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.SmallIcons}" />
-                <MenuItem c:MenuIcon.Kind="LayoutGrid" Header="{c:Tr Layout.MediumIcons}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=MediumIcons, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.MediumIcons}" />
-                <MenuItem c:MenuIcon.Kind="ViewGridOutline" Header="{c:Tr Layout.LargeIcons}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=LargeIcons, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.LargeIcons}" />
-                <MenuItem c:MenuIcon.Kind="ImageSizeSelectLarge" Header="{c:Tr Layout.ExtraLargeIcons}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=ExtraLargeIcons, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.ExtraLargeIcons}" />
-                <MenuItem c:MenuIcon.Kind="ViewColumn" Header="{c:Tr Layout.Columns}" ToggleType="Radio" IsChecked="{Binding ActivePane.Layout, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Columns, Mode=OneWay}" Command="{Binding ActivePane.SetLayoutCommand}" CommandParameter="{x:Static s:FolderLayout.Columns}" />
-              </MenuFlyout>
+              <!-- Layout buttons, a size slider per kind of layout, hidden items and file extensions (LayoutFlyoutView) -->
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <v:LayoutFlyoutView />
+              </Flyout>
             </Button.Flyout>
           </Button>
           <Button x:Name="MoreButton" Classes="subtle icon" ToolTip.Tip="{c:Tr Command.More}">
