@@ -74,14 +74,22 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
-; Relaunch after a silent automatic update (the updater passes /VERYSILENT).
-Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
+; Relaunch after a silent automatic update (the updater passes /VERYSILENT), but not when App Launcher passes /RELAUNCH=0.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: ShouldRelaunch
 
 [Registry]
 ; The global shortcut agent's sign-in entry is written by Navigator itself (per user); remove it with the app.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Navigator shortcut"; Flags: uninsdeletevalue dontcreatekey
 
 [Code]
+// Relaunch after a silent install unless the caller passes /RELAUNCH=0. The app's own updater passes nothing (so it
+// still restarts into the new version); App Launcher passes /RELAUNCH=0 and starts the app itself only when its
+// "Start app after update" setting is on.
+function ShouldRelaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|1}') <> '0');
+end;
+
 // The global shortcut agent ("Navigator.exe --shortcut-agent") has no window, so the Restart Manager cannot ask it to
 // close. Stop just that process (never a Navigator window) before files are replaced or removed; Navigator starts a new
 // agent the next time it runs.
