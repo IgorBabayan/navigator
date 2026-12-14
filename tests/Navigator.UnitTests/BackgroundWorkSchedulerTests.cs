@@ -124,7 +124,7 @@ public sealed class BackgroundWorkSchedulerTests
     private static WeakReference RunAndForgetResult(BackgroundWorkScheduler scheduler, CancellationToken token)
     {
         var task = scheduler.ScheduleAsync(WorkPriority.Visible, _ => ValueTask.FromResult(new byte[1024 * 1024]), token);
-        Assert.IsTrue(task.Wait(Timeout));
+        Assert.IsTrue(task.Wait(Timeout, token));
         return new WeakReference(task.Result);
     }
 }
