@@ -107,6 +107,12 @@
             <Border Classes="setting"><Grid ColumnDefinitions="*,Auto,Auto"><StackPanel VerticalAlignment="Center"><TextBlock Text="{c:Tr Settings.KeepRunningInBackground}" /><TextBlock Classes="description" Text="{c:Tr Settings.KeepRunningInBackgroundDescription}" /></StackPanel>
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepRunningInBackground}" OnContent="" OffContent="" />
               <Button Grid.Column="2" Classes="subtle icon" Margin="4,0,0,0" ToolTip.Tip="{c:Tr Settings.Reset}" Command="{Binding ResetCommand}" CommandParameter="KeepRunningInBackground"><c:IconView Kind="Undo" /></Button></Grid></Border>
+            <TextBlock Classes="section" Text="{c:Tr Settings.DesktopIntegration}" IsVisible="{Binding ShowApplicationMenu}" />
+            <Border Classes="setting" IsVisible="{Binding ShowApplicationMenu}"><Grid ColumnDefinitions="*,Auto,Auto"><StackPanel VerticalAlignment="Center"><TextBlock Text="{c:Tr Settings.ApplicationMenu}" />
+                <TextBlock Classes="description" Text="{Binding ApplicationMenu.StatusText}" TextWrapping="Wrap" />
+                <TextBlock Classes="error" Text="{Binding ApplicationMenu.Error}" IsVisible="{Binding ApplicationMenu.HasError}" TextWrapping="Wrap" /></StackPanel>
+              <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="{Binding ApplicationMenu.InstallText}" Command="{Binding ApplicationMenu.InstallCommand}" />
+              <Button Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" Content="{c:Tr Settings.ApplicationMenuRemove}" Command="{Binding ApplicationMenu.RemoveCommand}" IsVisible="{Binding ApplicationMenu.IsInstalled}" /></Grid></Border>
             <TextBlock Classes="section" Text="{c:Tr Settings.HomeWidgets}" />
             <Border Classes="setting"><StackPanel Spacing="4">
               <CheckBox Content="{c:Tr Home.QuickAccess}" IsChecked="{Binding ShowHomeQuickAccess}" />
@@ -495,9 +501,8 @@
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button Content="{c:Tr Update.Check}" Command="{Binding Update.CheckCommand}" />
-                    <Button Classes="accent" Content="{c:Tr Update.Download}" Command="{Binding Update.DownloadCommand}" />
-                    <Button Classes="accent" Content="{c:Tr Update.Restart}" Command="{Binding Update.RestartCommand}" />
-                    <Button Classes="subtle" Content="{c:Tr Dialog.Cancel}" Command="{Binding Update.CancelCommand}" IsVisible="{Binding Update.IsBusy}" />
+                    <Button Classes="accent" Content="{c:Tr Update.DownloadAndInstall}" Command="{Binding Update.DownloadAndInstallCommand}" />
+                    <Button Classes="subtle" Content="{c:Tr Dialog.Cancel}" Command="{Binding Update.CancelCommand}" IsVisible="{Binding Update.IsCancellable}" />
                   </StackPanel>
                 </Grid>
                 <ProgressBar Value="{Binding Update.Progress}" IsVisible="{Binding Update.IsBusy}" />

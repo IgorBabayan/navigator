@@ -159,4 +159,48 @@ public sealed class SystemIconTests
             System.IO.File.Delete(file);
         }
     }
+
+    // ── Monochrome theme icons ───────────────────────────────
+
+    /// <summary>A 16×16 BGRA image: a filled square in <paramref name="color"/>, antialiased edge, transparent elsewhere.</summary>
+    private static SystemIconImage Glyph(Func<int, int, (byte R, byte G, byte B)> color)
+    {
+        var pixels = new byte[16 * 16 * 4];
+        for (var y = 2; y < 14; y++)
+        {
+            for (var x = 2; x < 14; x++)
+            {
+                var (r, g, b) = color(x, y);
+                var i = ((y * 16) + x) * 4;
+                pixels[i] = b;
+                pixels[i + 1] = g;
+                pixels[i + 2] = r;
+                pixels[i + 3] = (byte)(x is 2 or 13 || y is 2 or 13 ? 40 : 255); // soft edge
+            }
+        }
+
+        return new SystemIconImage(16, 16, pixels);
+    }
+
+    [TestMethod]
+    public void MonochromeIcon_GrayGlyphs_AreRecolored()
+    {
+        // Breeze / Papirus "ColorScheme-Text" icons: one dark gray (unreadable on a dark sidebar) or one light gray.
+        Assert.IsTrue(MonochromeIcon.IsGlyph(Glyph((_, _) => (0x23, 0x26, 0x29))));
+        Assert.IsTrue(MonochromeIcon.IsGlyph(Glyph((_, _) => (0xDF, 0xDF, 0xDF))));
+        // Decoder rounding gives a few levels of noise.
+        Assert.IsTrue(MonochromeIcon.IsGlyph(Glyph((x, y) => ((byte)(0x44 + ((x + y) % 3)), 0x44, 0x46))));
+    }
+
+    [TestMethod]
+    public void MonochromeIcon_ColoredOrShadedPictures_KeepTheirColors()
+    {
+        // Adwaita's blue folder, a green trash can.
+        Assert.IsFalse(MonochromeIcon.IsGlyph(Glyph((_, _) => (0x43, 0x8D, 0xE6))));
+        Assert.IsFalse(MonochromeIcon.IsGlyph(Glyph((_, _) => (0x2E, 0xC2, 0x7E))));
+        // A gray drive with highlights and shadows is a picture, not a glyph.
+        Assert.IsFalse(MonochromeIcon.IsGlyph(Glyph((x, _) => ((byte)(60 + (x * 12)), (byte)(60 + (x * 12)), (byte)(60 + (x * 12))))));
+        // Nothing visible: nothing to recolor.
+        Assert.IsFalse(MonochromeIcon.IsGlyph(new SystemIconImage(16, 16, new byte[16 * 16 * 4])));
+    }
 }

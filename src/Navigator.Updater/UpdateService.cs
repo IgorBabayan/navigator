@@ -30,6 +30,7 @@ public sealed class UpdateService
     private readonly UpdateDownloader _downloader;
     private readonly string _downloadDirectory;
     private readonly string _runtimeIdentifier;
+    private readonly Func<InstallationKind, string, IUpdateInstaller?> _createInstaller;
     private IUpdateInstaller? _prepared;
 
     public UpdateService(UpdateConfiguration configuration, IPlatformInfo platform, string downloadDirectory, HttpClient? http = null)
@@ -39,8 +40,10 @@ public sealed class UpdateService
     {
     }
 
-    internal UpdateService(UpdateConfiguration configuration, string runtimeIdentifier, InstallationKind installation, string downloadDirectory, HttpClient http, IReleaseSource? source = null)
+    internal UpdateService(UpdateConfiguration configuration, string runtimeIdentifier, InstallationKind installation, string downloadDirectory, HttpClient http,
+        IReleaseSource? source = null, Func<InstallationKind, string, IUpdateInstaller?>? createInstaller = null)
     {
+        _createInstaller = createInstaller ?? UpdateInstallerFactory.Create;
         _configuration = configuration;
         _runtimeIdentifier = runtimeIdentifier;
         Installation = installation;
@@ -97,7 +100,7 @@ public sealed class UpdateService
             throw new InvalidDataException($"{asset.Name} is listed in the manifest but missing from the release.");
 
         var package = await _downloader.DownloadAsync(url, asset, Path.Combine(_downloadDirectory, release.Version.ToString()), progress, cancellationToken).ConfigureAwait(false);
-        var installer = UpdateInstallerFactory.Create(Installation, AppContext.BaseDirectory)
+        var installer = _createInstaller(Installation, AppContext.BaseDirectory)
                         ?? throw new InvalidOperationException("This installation cannot update itself.");
         await installer.PrepareAsync(package, cancellationToken).ConfigureAwait(false);
         _prepared = installer;

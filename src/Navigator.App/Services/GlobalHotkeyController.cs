@@ -275,19 +275,10 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
 
     private void Raise() => Changed?.Invoke(this, EventArgs.Empty);
 
-    /// <summary>
-    /// How to start this Navigator again: the AppImage (its mount point changes every run), the dotnet host with the
-    /// app's assembly (development), or the executable itself.
-    /// </summary>
     private static (string Executable, IReadOnlyList<string> Prefix) LaunchCommand()
     {
-        if (Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } appImage)
-            return (appImage, []);
-        var process = Environment.ProcessPath ?? throw new InvalidOperationException("The program path is unknown.");
-        if (Path.GetFileNameWithoutExtension(process).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            && System.Reflection.Assembly.GetEntryAssembly()?.Location is { Length: > 0 } assembly)
-            return (process, [assembly]);
-        return (process, []);
+        var command = AppLaunchCommand.Current();
+        return (command.Executable, command.Prefix);
     }
 
     private static void StartAgentProcess(string executable, IReadOnlyList<string> arguments)
