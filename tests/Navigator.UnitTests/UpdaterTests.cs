@@ -95,12 +95,29 @@ public sealed class UpdaterTests
         Assert.IsTrue(DirectorySwapUpdate.SafeTarget(temp.Path, "./app/Navigator").EndsWith("Navigator", StringComparison.Ordinal));
     }
 
-    private static (FakeHttpHandler Handler, GitHubReleaseSource Source) CreateSource(string releasesJson, string? publicKey = null)
+    private const string ReleasesApi = "https://api.github.com/repos/o/r/releases?per_page=20";
+    private const string LatestPage = "https://github.com/o/r/releases/latest";
+    private const string Feed = "https://github.com/o/r/releases.atom";
+
+    private static (FakeHttpHandler Handler, GitHubReleaseSource Source) CreateSource(string releasesJson, string? publicKey = null, string latestTag = "v2.0.0")
     {
         var handler = new FakeHttpHandler();
-        handler.Add("https://api.github.com/repos/o/r/releases?per_page=20", Encoding.UTF8.GetBytes(releasesJson));
+        handler.Add(ReleasesApi, Encoding.UTF8.GetBytes(releasesJson));
+        handler.Add(LatestPage, _ => RedirectTo(latestTag));
         return (handler, new GitHubReleaseSource(new HttpClient(handler), "o/r", publicKey));
     }
+
+    private static HttpResponseMessage RedirectTo(string tag)
+        => new(HttpStatusCode.Found) { Headers = { Location = new Uri($"https://github.com/o/r/releases/tag/{tag}") } };
+
+    private static byte[] AtomFeed(params string[] tags)
+        => Encoding.UTF8.GetBytes($"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <link type="text/html" rel="alternate" href="https://github.com/o/r/releases"/>
+              {string.Concat(tags.Select(t => $"<entry><id>tag:github.com,2008:Repository/1/{t}</id><link rel=\"alternate\" type=\"text/html\" href=\"https://github.com/o/r/releases/tag/{t}\"/><title>{t}</title></entry>"))}
+            </feed>
+            """);
 
     private static string Release(string tag, bool prerelease = false, bool draft = false, bool signed = false)
         => $$"""
@@ -112,7 +129,7 @@ public sealed class UpdaterTests
     [TestMethod]
     public async Task ReleaseSource_PicksNewestStableWithMatchingManifest()
     {
-        var (handler, source) = CreateSource($"[{Release("v1.3.0-beta.1", prerelease: true)},{Release("v1.2.0")},{Release("v1.1.0")},{Release("v9.0.0", draft: true)}]");
+        var (handler, source) = CreateSource($"[{Release("v1.3.0-beta.1", prerelease: true)},{Release("v1.2.0")},{Release("v1.1.0")},{Release("v9.0.0", draft: true)}]", latestTag: "v1.2.0");
         handler.Add("https://dl/v1.2.0/update-manifest.json", Encoding.UTF8.GetBytes(Manifest("1.2.0", ("Navigator-1.2.0-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage)).Serialize()));
 
         var found = await source.FindNewerReleaseAsync(SemVersion.Parse("1.1.0"), includePrereleases: false, CancellationToken.None);
@@ -122,6 +139,87 @@ public sealed class UpdaterTests
         var none = await source.FindNewerReleaseAsync(SemVersion.Parse("1.2.0"), includePrereleases: false, CancellationToken.None);
         Assert.IsNull(none, "never offers the same or an older version");
     }
+
+    [TestMethod]
+    public async Task ReleaseSource_SameVersion_UsesOnlyTheRedirect_AndNoApiRequest()
+    {
+        // The API allows 60 anonymous requests an hour: "nothing new" must not spend any
+        var (handler, source) = CreateSource($"[{Release("v1.2.0")}]", latestTag: "v1.2.0");
+
+        Assert.IsNull(await source.FindNewerReleaseAsync(SemVersion.Parse("1.2.0"), includePrereleases: false, CancellationToken.None));
+        CollectionAssert.AreEqual(new[] { LatestPage }, handler.Requests);
+    }
+
+    [TestMethod]
+    public async Task ReleaseSource_Probe_AsksForTheHtmlPage_AndReadsAFollowedRedirect()
+    {
+        // For JSON github.com answers /releases/latest itself; a client that follows redirects ends on the tag page
+        string? accept = null;
+        var handler = new FakeHttpHandler();
+        handler.Add(LatestPage, request =>
+        {
+            accept = request.Headers.Accept.ToString();
+            request.RequestUri = new Uri("https://github.com/o/r/releases/tag/v1.0.0");
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var source = new GitHubReleaseSource(new HttpClient(handler), "o/r", null);
+
+        Assert.IsNull(await source.FindNewerReleaseAsync(SemVersion.Parse("1.0.0"), false, CancellationToken.None));
+        Assert.AreEqual("text/html", accept);
+        Assert.AreEqual(1, handler.Requests.Count);
+    }
+
+    [TestMethod]
+    public async Task ReleaseSource_NothingPublished_MakesNoApiRequest()
+    {
+        var handler = new FakeHttpHandler();
+        handler.Add(LatestPage, _ => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://github.com/o/r/releases") } });
+        handler.Add(Feed, AtomFeed());
+        var source = new GitHubReleaseSource(new HttpClient(handler), "o/r", null);
+
+        Assert.IsNull(await source.FindNewerReleaseAsync(SemVersion.Parse("1.0.0"), false, CancellationToken.None));
+        Assert.IsNull(await source.FindNewerReleaseAsync(SemVersion.Parse("1.0.0"), true, CancellationToken.None));
+        CollectionAssert.AreEqual(new[] { LatestPage, Feed }, handler.Requests);
+    }
+
+    [TestMethod]
+    public async Task ReleaseSource_PrereleaseChannel_ChecksTheFeedFirst()
+    {
+        var (handler, source) = CreateSource($"[{Release("v1.3.0-beta.1", prerelease: true)},{Release("v1.2.0")}]", latestTag: "v1.2.0");
+        handler.Add(Feed, AtomFeed("v1.3.0-beta.1", "v1.2.0"));
+        handler.Add("https://dl/v1.3.0-beta.1/update-manifest.json", Encoding.UTF8.GetBytes(Manifest("1.3.0-beta.1", ("Navigator-1.3.0-beta.1-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage)).Serialize()));
+
+        Assert.IsNull(await source.FindNewerReleaseAsync(SemVersion.Parse("1.3.0-beta.1"), includePrereleases: true, CancellationToken.None));
+        CollectionAssert.AreEqual(new[] { Feed }, handler.Requests, "nothing newer in the feed: no API request");
+
+        var found = await source.FindNewerReleaseAsync(SemVersion.Parse("1.2.0"), includePrereleases: true, CancellationToken.None);
+        Assert.AreEqual(SemVersion.Parse("1.3.0-beta.1"), found?.Version);
+        CollectionAssert.Contains(handler.Requests, ReleasesApi);
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.Forbidden)]
+    [DataRow(HttpStatusCode.TooManyRequests)]
+    public async Task ReleaseSource_RateLimitedApi_ThrowsAReadableMessage(HttpStatusCode status)
+    {
+        var handler = new FakeHttpHandler();
+        handler.Add(LatestPage, _ => RedirectTo("v2.0.0"));
+        handler.Add(ReleasesApi, _ => new HttpResponseMessage(status));
+        var source = new GitHubReleaseSource(new HttpClient(handler), "o/r", null);
+
+        var ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => source.FindNewerReleaseAsync(SemVersion.Parse("1.0.0"), false, CancellationToken.None));
+        Assert.AreEqual(GitHubReleaseSource.RateLimitedMessage, ex.Message);
+        Assert.AreEqual(status, ex.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow("https://github.com/o/r/releases/tag/v1.0.87", "v1.0.87")]
+    [DataRow("https://github.com/o/r/releases/tag/v1.0.87/", "v1.0.87")]
+    [DataRow("/o/r/releases/tag/1.2.3", "1.2.3")]
+    [DataRow("https://github.com/o/r/releases", null)]
+    [DataRow("https://github.com/o/r/releases/tag/", null)]
+    public void ReleaseSource_ReadsTheTagFromTheRedirect(string location, string? expected)
+        => Assert.AreEqual(expected, GitHubReleaseSource.ParseReleaseTag(new Uri(location, UriKind.RelativeOrAbsolute)));
 
     [TestMethod]
     public async Task ReleaseSource_RejectsManifestVersionMismatch()
