@@ -65,9 +65,14 @@ internal sealed partial class FreedesktopIcons : ISystemIconProvider, IDisposabl
             {
                 foreach (var file in theme.Find(names, pixelSize))
                 {
-                    // "-symbolic" icons are single-color glyphs meant to be painted in the text color.
+                    // "-symbolic" icons are single-color glyphs meant to be painted in the text color. Many themes (Breeze,
+                    // Papirus, their derivatives…) draw small places, devices and trash icons the same way under the plain
+                    // name, in a fixed dark or light gray the desktop recolors at runtime: drawn as they are, they all but
+                    // vanish on a background of the same lightness. Those are painted in the text color too.
                     if (Decode(file, pixelSize) is { } image)
-                        return Path.GetFileNameWithoutExtension(file).EndsWith("-symbolic", StringComparison.Ordinal) ? image with { IsTemplate = true } : image;
+                        return Path.GetFileNameWithoutExtension(file).EndsWith("-symbolic", StringComparison.Ordinal) || MonochromeIcon.IsGlyph(image)
+                            ? image with { IsTemplate = true }
+                            : image;
                 }
 
                 return null;
@@ -313,6 +318,49 @@ internal sealed partial class FreedesktopIcons : ISystemIconProvider, IDisposabl
 
     [LibraryImport(Pixbuf)]
     private static unsafe partial byte* gdk_pixbuf_read_pixels(nint pixbuf);
+}
+
+/// <summary>
+/// Recognizes icons that are a single gray glyph (one achromatic color, any alpha): monochrome theme icons meant to be
+/// recolored to the text color. Colored pictures (folders, drives, file types) always mix hues or shades and are kept.
+/// One pass over the pixels, no allocation; runs once per icon and size on a decoder thread.
+/// </summary>
+internal static class MonochromeIcon
+{
+    /// <summary>Pixels this transparent are mostly edge antialiasing, whose color is too imprecise to judge.</summary>
+    private const int MinAlpha = 96;
+
+    /// <summary>Largest channel difference of a gray pixel (rounding in the decoder, slight tints).</summary>
+    private const int MaxChroma = 24;
+
+    /// <summary>Largest lightness difference between two pixels of one glyph.</summary>
+    private const int MaxShadeSpread = 40;
+
+    /// <summary>True when every clearly visible pixel of <paramref name="image"/> (BGRA, straight alpha) has the same gray.</summary>
+    public static bool IsGlyph(SystemIconImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        var pixels = image.Pixels.AsSpan();
+        int darkest = 255, lightest = 0, counted = 0;
+        for (var i = 0; i + 3 < pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] < MinAlpha)
+                continue;
+            int b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
+            var max = Math.Max(r, Math.Max(g, b));
+            var min = Math.Min(r, Math.Min(g, b));
+            if (max - min > MaxChroma)
+                return false;
+            var lightness = (max + min) / 2;
+            darkest = Math.Min(darkest, lightness);
+            lightest = Math.Max(lightest, lightness);
+            if (lightest - darkest > MaxShadeSpread)
+                return false;
+            counted++;
+        }
+
+        return counted >= 4;
+    }
 }
 
 /// <summary>Which icon theme the desktop uses: KDE settings, then GTK settings files, then GNOME's gsettings, then Adwaita.</summary>

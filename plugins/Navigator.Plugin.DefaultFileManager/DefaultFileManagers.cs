@@ -202,8 +202,9 @@ internal sealed class LinuxDefaultFileManager(PluginPreferences preferences, str
 
         if (preferences.GetBool("createdDesktopEntry", false))
         {
+            // Replaced since by the applications menu entry (Settings → General): that one is the user's, keep it.
             var file = Path.Combine(DataHome, "applications", DesktopId);
-            if (File.Exists(file))
+            if (File.Exists(file) && !LinuxDesktopEntry.IsApplicationMenuEntry(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false)))
                 File.Delete(file);
             preferences.SetString("createdDesktopEntry", null);
         }
@@ -217,7 +218,15 @@ internal sealed class LinuxDefaultFileManager(PluginPreferences preferences, str
             return;
         var file = Path.Combine(DataHome, "applications", DesktopId);
         var wanted = LinuxDesktopEntry.For(executable);
-        if (!File.Exists(file) || !string.Equals(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false), wanted, StringComparison.Ordinal))
+        var current = File.Exists(file) ? await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false) : null;
+        if (current is not null && LinuxDesktopEntry.IsApplicationMenuEntry(current))
+        {
+            // The applications menu entry took this file over and Navigator keeps it current; it is no longer ours.
+            preferences.SetString("createdDesktopEntry", null);
+            return;
+        }
+
+        if (!string.Equals(current, wanted, StringComparison.Ordinal))
             await File.WriteAllTextAsync(file, wanted, cancellationToken).ConfigureAwait(false);
     }
 
@@ -280,6 +289,12 @@ internal sealed class LinuxDefaultFileManager(PluginPreferences preferences, str
 /// <summary>The desktop entry Navigator writes when none is installed (hidden from menus: it only serves folders).</summary>
 internal static class LinuxDesktopEntry
 {
+    /// <summary>Key of the entry written by Settings → General → "Applications menu" (Navigator.Platform's XdgApplicationMenuEntry).</summary>
+    internal const string ApplicationMenuMarker = "X-Navigator-ApplicationMenu=true";
+
+    /// <summary>True for the user's applications menu entry, which this plugin must neither rewrite nor delete.</summary>
+    public static bool IsApplicationMenuEntry(string content) => content.Contains(ApplicationMenuMarker, StringComparison.Ordinal);
+
     public static string For(string executable) => string.Join('\n',
         "[Desktop Entry]",
         "Type=Application",

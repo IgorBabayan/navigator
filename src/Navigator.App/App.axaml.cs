@@ -11,6 +11,7 @@ using Navigator.Core.Platform;
 using Navigator.Core.Tags;
 using Navigator.Presentation.Services;
 using Navigator.Presentation.Settings;
+using Navigator.Presentation.SettingsPages;
 using Navigator.Presentation.Updates;
 
 namespace Navigator.App;
@@ -61,6 +62,7 @@ public sealed partial class App : Application
                 StartPlugins(_services, logger);
                 _services.GetRequiredService<GlobalHotkeyController>().Start();
                 _services.GetRequiredService<JumpListUpdater>().Start();
+                _ = _services.GetRequiredService<ApplicationMenuViewModel>().RefreshInBackgroundAsync();
             }, DispatcherPriority.Background);
         }
 

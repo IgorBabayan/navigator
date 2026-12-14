@@ -167,6 +167,16 @@ public static class PlatformServices
         return new UnsupportedLoginItem();
     }
 
+    /// <summary>Navigator's entry in the applications menu (Linux desktop entry); unsupported elsewhere, where installers own it.</summary>
+    /// <param name="openIcon">Opens Navigator's 256 px PNG icon (an app resource).</param>
+    public static IApplicationMenuEntryService CreateApplicationMenuEntry(Func<Stream> openIcon)
+    {
+        ArgumentNullException.ThrowIfNull(openIcon);
+        if (OperatingSystem.IsLinux())
+            return XdgApplicationMenuEntry.ForCurrentUser(openIcon);
+        return UnsupportedApplicationMenuEntry.Instance;
+    }
+
     /// <summary>
     /// True where a background process can hold a system-wide shortcut: Windows, macOS, and Linux sessions on X11.
     /// Under Wayland no client may grab keys; there the desktop's own shortcut settings are used instead.

@@ -16,6 +16,7 @@ using Navigator.Presentation.Plugins;
 using Navigator.Presentation.Localization;
 using Navigator.Presentation.Services;
 using Navigator.Presentation.Settings;
+using Navigator.Presentation.SettingsPages;
 using Navigator.Presentation.Shell;
 using Navigator.Presentation.Updates;
 using Navigator.Updater;
@@ -90,6 +91,12 @@ internal static class CompositionRoot
         services.AddSingleton(provider => PlatformServices.CreateGlobalHotkey(provider.GetRequiredService<IPlatformInfo>()));
         services.AddSingleton(_ => PlatformServices.CreateLoginItems());
         services.AddSingleton(provider => PlatformServices.CreateDesktopShortcut(provider.GetRequiredService<IPlatformInfo>()));
+        services.AddSingleton(_ => PlatformServices.CreateApplicationMenuEntry(
+            static () => Avalonia.Platform.AssetLoader.Open(new Uri("avares://Navigator/Assets/navigator-256.png"))));
+        services.AddSingleton(provider => new ApplicationMenuViewModel(
+            provider.GetRequiredService<IApplicationMenuEntryService>(),
+            provider.GetRequiredService<Localizer>(),
+            provider.GetRequiredService<ILogger<ApplicationMenuViewModel>>()));
         // Refresh tokens of cloud plugins: DPAPI files (Windows, machine-local next to the plugins folder, which the plugin
         // host keeps clean), Keychain (macOS), Secret Service (Linux).
         services.AddSingleton(_ => PlatformServices.CreateSecretStore(Path.Combine(Path.GetDirectoryName(directories.PluginDirectory)!, "Secrets")));

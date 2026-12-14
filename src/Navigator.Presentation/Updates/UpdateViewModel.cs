@@ -18,14 +18,22 @@ public enum UpdateState
     UpToDate,
     Available,
     Downloading,
-    ReadyToRestart,
+
+    /// <summary>The package is verified and staged; Navigator is handing over to the installer and exits.</summary>
+    Installing,
+
+    /// <summary>The package is staged; installation starts by itself once running file operations finish.</summary>
     WaitingForOperations,
     ManualUpdateRequired,
     NotConfigured,
     Failed,
 }
 
-/// <summary>Update UI state (Settings → Updates and the title-bar badge). Never blocks the UI thread.</summary>
+/// <summary>
+/// Update UI state (Settings → Updates and the title-bar badge). Never blocks the UI thread.
+/// "Download and install" is one step: download → verify → stage → install (the app restarts). The install waits only
+/// while file operations run, then continues by itself.
+/// </summary>
 public sealed class UpdateViewModel : ObservableObject, IDisposable
 {
     private readonly UpdateService _updates;
@@ -51,10 +59,9 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
         _logger = logger;
         _state = updates.IsConfigured ? UpdateState.Idle : UpdateState.NotConfigured;
-        CheckCommand = new AsyncRelayCommand(() => CheckAsync(userInitiated: true), () => _state is not (UpdateState.Checking or UpdateState.Downloading));
-        DownloadCommand = new AsyncRelayCommand(DownloadAsync, () => _state == UpdateState.Available);
-        RestartCommand = new RelayCommand(Restart, () => _state is UpdateState.ReadyToRestart or UpdateState.WaitingForOperations);
-        CancelCommand = new RelayCommand(() => _work?.Cancel(), () => _state is UpdateState.Checking or UpdateState.Downloading);
+        CheckCommand = new AsyncRelayCommand(() => CheckAsync(userInitiated: true), () => _state is not (UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing or UpdateState.WaitingForOperations));
+        DownloadAndInstallCommand = new AsyncRelayCommand(DownloadAndInstallAsync, () => _state == UpdateState.Available);
+        CancelCommand = new RelayCommand(Cancel, () => IsCancellable);
         SkipVersionCommand = new RelayCommand(SkipVersion, () => _state == UpdateState.Available);
     }
 
@@ -82,17 +89,20 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(StatusText));
             OnPropertyChanged(nameof(IsUpdateAvailable));
             OnPropertyChanged(nameof(IsBusy));
+            OnPropertyChanged(nameof(IsCancellable));
             CheckCommand.NotifyCanExecuteChanged();
-            DownloadCommand.NotifyCanExecuteChanged();
-            RestartCommand.NotifyCanExecuteChanged();
+            DownloadAndInstallCommand.NotifyCanExecuteChanged();
             CancelCommand.NotifyCanExecuteChanged();
             SkipVersionCommand.NotifyCanExecuteChanged();
         }
     }
 
-    public bool IsUpdateAvailable => _state is UpdateState.Available or UpdateState.ReadyToRestart or UpdateState.WaitingForOperations or UpdateState.ManualUpdateRequired;
+    public bool IsUpdateAvailable => _state is UpdateState.Available or UpdateState.Installing or UpdateState.WaitingForOperations or UpdateState.ManualUpdateRequired;
 
     public bool IsBusy => _state is UpdateState.Checking or UpdateState.Downloading;
+
+    /// <summary>A check or download in progress, or an install that still waits for file operations.</summary>
+    public bool IsCancellable => IsBusy || _state == UpdateState.WaitingForOperations;
 
     public string StatusText => _state switch
     {
@@ -115,9 +125,8 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
 
     public IAsyncRelayCommand CheckCommand { get; }
 
-    public IAsyncRelayCommand DownloadCommand { get; }
-
-    public IRelayCommand RestartCommand { get; }
+    /// <summary>Downloads, verifies and installs the update, then restarts Navigator.</summary>
+    public IAsyncRelayCommand DownloadAndInstallCommand { get; }
 
     public IRelayCommand CancelCommand { get; }
 
@@ -185,7 +194,7 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task DownloadAsync()
+    private async Task DownloadAndInstallAsync()
     {
         if (_result is null)
             return;
@@ -203,40 +212,76 @@ public sealed class UpdateViewModel : ObservableObject, IDisposable
         try
         {
             await _updates.DownloadAndPrepareAsync(_result, progress, _work.Token).ConfigureAwait(true);
-            State = UpdateState.ReadyToRestart;
         }
         catch (OperationCanceledException)
         {
             State = UpdateState.Available;
+            return;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
             _logger.LogWarning(ex, "Update download or preparation failed");
             State = Fail(ex.Message);
+            return;
         }
+
+        Install();
     }
 
-    private void Restart()
+    /// <summary>Hands over to the staged installer and asks the app to exit; waits while file operations run.</summary>
+    private void Install()
     {
+        // Subscribed before the check, so an operation that finishes in between still wakes the install up.
+        _operations.OperationFinished -= RetryWhenIdle;
+        _operations.OperationFinished += RetryWhenIdle;
+
         // Never replace the application while files are being copied or moved.
-        if (_updates.TryRestartToUpdate(() => !_operations.HasActiveOperations))
+        State = UpdateState.Installing;
+        bool started;
+        try
         {
+            started = _updates.TryRestartToUpdate(() => !_operations.HasActiveOperations);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            _operations.OperationFinished -= RetryWhenIdle;
+            _logger.LogWarning(ex, "The update installer could not be started");
+            State = Fail(ex.Message);
+            return;
+        }
+
+        if (started)
+        {
+            _operations.OperationFinished -= RetryWhenIdle;
             _settings.SaveNow();
             ExitRequested?.Invoke(this, EventArgs.Empty);
             return;
         }
 
         State = UpdateState.WaitingForOperations;
-        _operations.OperationFinished -= RetryWhenIdle;
-        _operations.OperationFinished += RetryWhenIdle;
     }
 
     private void RetryWhenIdle(object? sender, FileOperation operation)
     {
         if (_operations.HasActiveOperations)
             return;
-        _operations.OperationFinished -= RetryWhenIdle;
-        _dispatcher.Post(() => State = UpdateState.ReadyToRestart);
+        _dispatcher.Post(() =>
+        {
+            if (_state == UpdateState.WaitingForOperations)
+                Install();
+        });
+    }
+
+    private void Cancel()
+    {
+        if (_state == UpdateState.WaitingForOperations)
+        {
+            _operations.OperationFinished -= RetryWhenIdle;
+            State = UpdateState.Available;
+            return;
+        }
+
+        _work?.Cancel();
     }
 
     private void SkipVersion()

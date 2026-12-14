@@ -232,7 +232,7 @@ public sealed class SettingsViewModel : ObservableObject
     private IReadOnlyList<Option<string>>? _fontFamilies;
 
     public SettingsViewModel(SettingsService settings, Localizer localizer, IDialogService dialogs, IFileLauncher launcher, TagStore tags, AppDirectories directories, UpdateViewModel update, IThumbnailProvider thumbnails, IGlobalHotkeyStatus globalHotkey,
-        Plugins.PluginsViewModel plugins, FrequentFolders? frequentFolders = null)
+        Plugins.PluginsViewModel plugins, FrequentFolders? frequentFolders = null, ApplicationMenuViewModel? applicationMenu = null)
     {
         _settings = settings;
         _globalHotkey = globalHotkey;
@@ -245,6 +245,7 @@ public sealed class SettingsViewModel : ObservableObject
         _directories = directories;
         Update = update;
         Plugins = plugins;
+        ApplicationMenu = applicationMenu;
 
         Pages =
         [
@@ -328,6 +329,11 @@ public sealed class SettingsViewModel : ObservableObject
     private AppSettings S => _settings.Current;
 
     public UpdateViewModel Update { get; }
+
+    /// <summary>Navigator's applications menu entry (Linux); null where the platform has none to manage.</summary>
+    public ApplicationMenuViewModel? ApplicationMenu { get; }
+
+    public bool ShowApplicationMenu => ApplicationMenu is { IsSupported: true };
 
     /// <summary>Settings → Plugins: the plugin shop (installed plugins, catalog, install / update / remove).</summary>
     public Plugins.PluginsViewModel Plugins { get; }
