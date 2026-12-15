@@ -1151,7 +1151,9 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_closeConfirmed || Shell.Tabs.Count < 2 || !_services.Settings.Current.General.ConfirmCloseWithMultipleTabs)
+        // Setup's Restart Manager request arrives as ApplicationShutdown, signing out of Windows as OSShutdown.
+        var appIsExiting = e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown;
+        if (_closeConfirmed || !WindowCloseConfirmation.IsNeeded(appIsExiting, Shell.Tabs.Count, _services.Settings.Current.General))
             return;
 
         e.Cancel = true;
