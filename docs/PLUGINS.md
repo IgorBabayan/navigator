@@ -204,6 +204,12 @@ plugin is logged and that plugin's contribution is skipped, nothing else.
 - `AddPreviewProvider` has a default (empty) implementation, so contexts written for 1.4 keep compiling; hosts before
   1.5 refuse 1.5 plugins by version anyway.
 
+## Plugin API 1.6: icons before names
+
+- `ItemDecoration.NameIcon` (`PluginNameIcon`: icon key, color, tooltip) is drawn between an item's icon and its name in
+  every layout, by one control per row that takes no room without an icon. The first decorator that has one wins. Badges
+  on item icons stay available for other states (Git).
+
 ## Git plugin
 
 - Uses the installed `git` (PATH; Git for Windows' default folders; on macOS Homebrew or the developer tools, never the
@@ -236,11 +242,15 @@ plugin is logged and that plugin's contribution is skipped, nothing else.
   from the plugin's settings.
 - Sidebar: the sync folders join the **Cloud** group (before cloud accounts), with the shell's icon for the folder on
   Windows (each client's own logo).
-- Sync state (badge and "Status" column): Windows from the placeholder attributes that come with every listing
-  (`RECALL_ON_DATA_ACCESS`/`RECALL_ON_OPEN`/`OFFLINE` → available when online, `PINNED` → always available, pinned but
-  not local → downloading, otherwise available on this device): no I/O at all. macOS: one `lstat` per item for
-  `SF_DATALESS`. Linux clients keep full copies: available on this device. "Sync pending" needs per-file Cloud Files
-  calls and is not shown.
+- Sync state (icon before the name and "Status" column): Windows from the placeholder attributes that come with every
+  listing (`RECALL_ON_DATA_ACCESS`/`RECALL_ON_OPEN`/`OFFLINE` → available when online, `PINNED` → always available, pinned
+  but not local → downloading, otherwise available on this device): no I/O at all. macOS: one `lstat` per item for
+  `SF_DATALESS`. Linux clients keep full copies: available on this device.
+- Windows, second step: sync pending, syncing, error (red cross), needs attention and excluded come from the shell property
+  `System.StorageProviderState`, read per item on a low-priority STA thread and cancelled by navigation; only items whose
+  state differs from the first step are updated. The thread (not the process) exposes cloud placeholders, without which
+  the property always answers "sync pending". Unsettled items are asked about again after 2 s, then less and less often
+  (at most every 30 s).
 
 ## WSL plugin (Windows)
 

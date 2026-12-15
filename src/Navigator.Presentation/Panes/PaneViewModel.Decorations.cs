@@ -54,6 +54,7 @@ public sealed partial class PaneViewModel
             return;
         _decorationsAttached = true;
         _services.Decorations.Invalidated += OnDecorationsInvalidated;
+        _services.Decorations.DecoratorsChanged += OnDecoratorsChanged;
     }
 
     private void DetachDecorations()
@@ -62,7 +63,18 @@ public sealed partial class PaneViewModel
             return;
         _decorationsAttached = false;
         _services.Decorations.Invalidated -= OnDecorationsInvalidated;
+        _services.Decorations.DecoratorsChanged -= OnDecoratorsChanged;
     }
+
+    /// <summary>
+    /// Plugins load after the first frame (and can be installed or removed any time): the folder that is already shown gets
+    /// its decorations then. A folder still loading gets them when its listing completes.
+    /// </summary>
+    private void OnDecoratorsChanged(object? sender, EventArgs e) => _services.Dispatcher.Post(() =>
+    {
+        if (!_disposed && !IsLoading)
+            StartDecorations(FolderDecorationReason.Opened);
+    });
 
     /// <summary>A decorator says its results are stale (a commit, a checkout, a sync): decorate again shortly.</summary>
     private void OnDecorationsInvalidated(object? sender, FolderDecorationsChangedEventArgs e)
@@ -126,16 +138,18 @@ public sealed partial class PaneViewModel
     private void StartDecorations(FolderDecorationReason reason)
     {
         CancelDecorations();
+        if (!_disposed)
+            AttachDecorations(); // also without any decorator: plugins may still be loading
         _nextDecorationReason = FolderDecorationReason.Opened;
         var decorators = _services.Decorations.Decorators;
         if (_disposed || decorators.Count == 0 || !IsFolder || _location.Path is not { } folder)
         {
-            _decorations = NoDecorations;
+            if (_decorations.Count > 0)
+                ApplyDecorations(NoDecorations); // the last decorator was removed
             ClearDecorationViews();
             return;
         }
 
-        AttachDecorations();
         var run = new CancellationTokenSource();
         _decorating = run;
         var entries = _entries.Values.ToArray();
@@ -205,7 +219,7 @@ public sealed partial class PaneViewModel
 
     /// <summary>
     /// Runs every decorator concurrently (worker threads) and streams merged snapshots: each step is merged into its
-    /// decorator's result, then all results are combined (badge of the first decorator that has one; cells keyed by
+    /// decorator's result, then all results are combined (badge and name icon of the first decorator that has one; cells keyed by
     /// decorator). Steps that arrive together are combined once.
     /// </summary>
     private ChannelReader<MergedDecorations> DecorateAll(List<IFolderDecorator> decorators, FolderDecorationRequest[] requests, CancellationToken token)
@@ -299,16 +313,17 @@ public sealed partial class PaneViewModel
                 }
             }
 
-            into[name] = new ItemDecoration { Badge = decoration.Badge ?? earlier.Badge, Cells = cells };
+            into[name] = new ItemDecoration { Badge = decoration.Badge ?? earlier.Badge, NameIcon = decoration.NameIcon ?? earlier.NameIcon, Cells = cells };
         }
     }
 
-    private static Dictionary<string, PluginItemDecoration> Combine(List<IFolderDecorator> decorators, Dictionary<string, ItemDecoration>?[] results)
+    internal static Dictionary<string, PluginItemDecoration> Combine(List<IFolderDecorator> decorators, Dictionary<string, ItemDecoration>?[] results)
     {
         var capacity = 0;
         foreach (var result in results)
             capacity = Math.Max(capacity, result?.Count ?? 0);
         var badges = new Dictionary<string, PluginBadge>(capacity, StringComparer.Ordinal);
+        var nameIcons = new Dictionary<string, PluginNameIcon>(StringComparer.Ordinal);
         var cells = new Dictionary<string, Dictionary<string, string>>(capacity, StringComparer.Ordinal);
         for (var i = 0; i < results.Length; i++)
         {
@@ -319,6 +334,8 @@ public sealed partial class PaneViewModel
             {
                 if (decoration.Badge is { } badge)
                     badges.TryAdd(name, badge);
+                if (decoration.NameIcon is { } nameIcon)
+                    nameIcons.TryAdd(name, nameIcon);
                 if (decoration.Cells is not { Count: > 0 } own)
                     continue;
                 if (!cells.TryGetValue(name, out var row))
@@ -331,9 +348,15 @@ public sealed partial class PaneViewModel
             }
         }
 
-        var combined = new Dictionary<string, PluginItemDecoration>(Math.Max(badges.Count, cells.Count), StringComparer.Ordinal);
+        var combined = new Dictionary<string, PluginItemDecoration>(Math.Max(Math.Max(badges.Count, nameIcons.Count), cells.Count), StringComparer.Ordinal);
         foreach (var (name, badge) in badges)
-            combined[name] = new PluginItemDecoration(badge, cells.GetValueOrDefault(name));
+            combined[name] = new PluginItemDecoration(badge, cells.GetValueOrDefault(name), nameIcons.GetValueOrDefault(name));
+        foreach (var (name, nameIcon) in nameIcons)
+        {
+            if (!combined.ContainsKey(name))
+                combined[name] = new PluginItemDecoration(null, cells.GetValueOrDefault(name), nameIcon);
+        }
+
         foreach (var (name, row) in cells)
         {
             if (!combined.ContainsKey(name))

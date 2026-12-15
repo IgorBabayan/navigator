@@ -23,10 +23,21 @@ public sealed record PluginColumn(string Id, string Title, double DefaultWidth =
 /// <param name="Tint">Color as "#RRGGBB"; null draws it in the text color.</param>
 public sealed record PluginBadge(string IconKey, string? Tint = null);
 
+/// <summary>
+/// An icon drawn between an item's icon and its name, the way File Explorer shows cloud sync states (plugin API 1.6).
+/// </summary>
+/// <param name="IconKey">Icon catalog key (any Material Design Icons name, e.g. "CheckCircleOutline").</param>
+/// <param name="Tint">Color as "#RRGGBB"; null draws it in the text color.</param>
+/// <param name="ToolTip">What the icon means (localized); null for no tooltip.</param>
+public sealed record PluginNameIcon(string IconKey, string? Tint = null, string? ToolTip = null);
+
 /// <summary>What a decorator says about one item of the folder.</summary>
 public sealed record ItemDecoration
 {
     public PluginBadge? Badge { get; init; }
+
+    /// <summary>Icon in front of the item's name, in every layout; the first decorator that has one wins (plugin API 1.6).</summary>
+    public PluginNameIcon? NameIcon { get; init; }
 
     /// <summary>Cell texts by <see cref="PluginColumn.Id"/> (columns without an entry stay empty).</summary>
     public IReadOnlyDictionary<string, string>? Cells { get; init; }

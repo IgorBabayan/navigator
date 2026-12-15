@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Navigator.Core.IO;
 using Navigator.Core.Navigation;
 using Navigator.Core.Platform;
 using Navigator.Plugins;
@@ -7,7 +8,7 @@ namespace Navigator.Plugin.CloudSync;
 
 /// <summary>
 /// Cloud sync folders: the sync folders of OneDrive, Dropbox, iCloud Drive, Google Drive and others in the sidebar's
-/// Cloud group, and their items' sync state as icon badges and in a "Status" column. Initialization only registers
+/// Cloud group, and their items' sync state before their names and in a "Status" column. Initialization only registers
 /// contributions; sync folders are looked up when the sidebar or a folder needs them.
 /// </summary>
 public sealed class CloudSyncPlugin : INavigatorPlugin, IDisposable
@@ -24,7 +25,7 @@ public sealed class CloudSyncPlugin : INavigatorPlugin, IDisposable
         var preferences = new PluginPreferences(() => context.DataDirectory);
         var locator = new SyncRootLocator();
         _section = new SyncFoldersSection(context, locator, preferences, text);
-        var decorator = new CloudSyncDecorator(locator, preferences, text);
+        var decorator = new CloudSyncDecorator(locator, preferences, text, OperatingSystem.IsWindows() ? new ShellSyncStateReader() : null);
         context.AddSidebarSection(_section);
         context.AddFolderDecorator(decorator);
         context.SetSettingsPage(new CloudSyncSettingsPage(locator, preferences, text));
@@ -111,17 +112,25 @@ internal sealed class SyncFoldersSection : IPluginSidebarSection, IPluginSidebar
     }
 }
 
-/// <summary>Sync state of the items of a sync folder: a badge on the icon and the "Status" column, like File Explorer.</summary>
+/// <summary>Sync state of the items of a sync folder: an icon before the name and the "Status" column, like File Explorer.</summary>
 internal sealed class CloudSyncDecorator : IFolderDecorator
 {
     public const string StatusColumn = "status";
+    private const int LongestRecheckPause = 30_000;
+
+    private readonly ISyncStateReader? _shellStates;
+    private readonly int _recheckPause;
 
     private readonly SyncRootLocator _locator;
     private readonly PluginPreferences _preferences;
     private readonly PluginStrings _text;
 
-    public CloudSyncDecorator(SyncRootLocator locator, PluginPreferences preferences, PluginStrings text)
+    /// <param name="shellStates">Reads the states only the shell knows; null where there is no such shell.</param>
+    /// <param name="recheckPause">Milliseconds before unsettled items are asked about again for the first time.</param>
+    public CloudSyncDecorator(SyncRootLocator locator, PluginPreferences preferences, PluginStrings text, ISyncStateReader? shellStates = null, int recheckPause = 2000)
     {
+        _shellStates = shellStates;
+        _recheckPause = recheckPause;
         _locator = locator;
         _preferences = preferences;
         _text = text;
@@ -136,44 +145,89 @@ internal sealed class CloudSyncDecorator : IFolderDecorator
 
     public bool AppliesTo(string folderPath) => _locator.FindRoot(folderPath) is not null;
 
+    /// <summary>
+    /// First what the listing itself tells (no I/O on Windows), then what only the shell knows: pending, syncing and failed
+    /// items. Those are asked about again, less and less often, until they settle or the user navigates away: a finished
+    /// sync changes nothing in the file that would announce it.
+    /// </summary>
     public async IAsyncEnumerable<FolderDecoration> DecorateAsync(FolderDecorationRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await Task.Yield(); // macOS reads one lstat per item: never on the caller's thread
-        var badges = _preferences.GetBool(CloudSyncPlugin.BadgesPreference, true);
-        var texts = new Dictionary<SyncState, Dictionary<string, string>>();
+        var showIcons = _preferences.GetBool(CloudSyncPlugin.BadgesPreference, true);
+        var looks = new Dictionary<SyncState, ItemDecoration>(); // one decoration per state, shared by every item in it
+        ItemDecoration LookOf(SyncState state)
+        {
+            if (looks.TryGetValue(state, out var known))
+                return known;
+            var text = _text["CloudSync.State." + state];
+            return looks[state] = new ItemDecoration
+            {
+                NameIcon = showIcons ? IconOf(state, text) : null,
+                Cells = new Dictionary<string, string>(1, StringComparer.Ordinal) { [StatusColumn] = text },
+            };
+        }
+
         var items = new Dictionary<string, ItemDecoration>(request.Entries.Count, StringComparer.Ordinal);
         var checkedSoFar = 0;
         foreach (var entry in request.Entries)
         {
             if ((++checkedSoFar & 255) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
-            var state = SyncStates.Of(entry);
-            if (state == SyncState.None)
-                continue;
-            // One cell dictionary per state, shared by every item in that state.
-            if (!texts.TryGetValue(state, out var cells))
-                texts[state] = cells = new Dictionary<string, string>(1, StringComparer.Ordinal) { [StatusColumn] = _text["CloudSync.State." + state] };
-            items[entry.Name] = new ItemDecoration { Badge = badges ? BadgeOf(state) : null, Cells = cells };
+            items[entry.Name] = LookOf(SyncStates.Of(entry));
         }
 
         yield return new FolderDecoration { Items = items };
+        if (_shellStates is null)
+            yield break;
+
+        var shown = new Dictionary<string, SyncState>(StringComparer.Ordinal); // only where the shell disagreed
+        var asking = request.Entries;
+        for (var pause = _recheckPause; asking.Count > 0; pause = Math.Min(pause * 2, LongestRecheckPause))
+        {
+            var started = Environment.TickCount64;
+            var unsettled = new List<FileEntry>();
+            await foreach (var batch in _shellStates.ReadAsync(asking, cancellationToken).ConfigureAwait(false))
+            {
+                Dictionary<string, ItemDecoration>? changes = null;
+                foreach (var (entry, value) in batch)
+                {
+                    var listed = SyncStates.Of(entry);
+                    var state = SyncStates.FromShellState(value) ?? listed;
+                    if (SyncStates.IsUnsettled(state))
+                        unsettled.Add(entry);
+                    if (state == shown.GetValueOrDefault(entry.Name, listed))
+                        continue;
+                    shown[entry.Name] = state;
+                    (changes ??= new Dictionary<string, ItemDecoration>(StringComparer.Ordinal))[entry.Name] = LookOf(state);
+                }
+
+                if (changes is not null)
+                    yield return new FolderDecoration { Items = changes };
+            }
+
+            asking = unsettled;
+            // Thousands of uploading files take a while to ask about: never spend more than a fifth of the time on it.
+            if (asking.Count > 0)
+                await Task.Delay((int)Math.Min(Math.Max(pause, (Environment.TickCount64 - started) * 4), int.MaxValue), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public Task ExecuteAsync(string commandId, string folderPath, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private static readonly PluginBadge OnlineOnly = new("CloudOutline", "#2563EB");
-    private static readonly PluginBadge Local = new("CheckCircleOutline", "#16A34A");
-    private static readonly PluginBadge Always = new("CheckCircle", "#16A34A");
-    private static readonly PluginBadge Downloading = new("CloudSync", "#2563EB");
-
-    internal static PluginBadge? BadgeOf(SyncState state) => state switch
+    internal static PluginNameIcon? IconOf(SyncState state, string? toolTip = null) => state switch
     {
-        SyncState.OnlineOnly => OnlineOnly,
-        SyncState.Local => Local,
-        SyncState.AlwaysAvailable => Always,
-        SyncState.Downloading => Downloading,
+        SyncState.OnlineOnly => new("CloudOutline", Blue, toolTip),
+        SyncState.Local => new("CheckCircleOutline", Green, toolTip),
+        SyncState.AlwaysAvailable => new("CheckCircle", Green, toolTip),
+        SyncState.Downloading or SyncState.Syncing or SyncState.SyncPending => new("Sync", Blue, toolTip),
+        SyncState.Error => new("CloseCircle", "#DC2626", toolTip),
+        SyncState.Warning => new("Alert", "#D97706", toolTip),
+        SyncState.Excluded => new("MinusCircleOutline", "#808080", toolTip),
         _ => null,
     };
+
+    private const string Blue = "#3B82F6";
+    private const string Green = "#16A34A";
 }
 
 /// <summary>Settings → Plugins → Cloud sync folders.</summary>

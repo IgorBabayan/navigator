@@ -229,6 +229,7 @@ public sealed class FileItemViewModel : ObservableObject
             if (Equals(_decoration, value))
                 return;
             var badgeChanged = !Equals(_decoration?.Badge, value?.Badge);
+            var nameIconChanged = !Equals(_decoration?.NameIcon, value?.NameIcon);
             _decoration = value;
             OnPropertyChanged(nameof(Decoration));
             if (badgeChanged)
@@ -236,8 +237,14 @@ public sealed class FileItemViewModel : ObservableObject
                 OnPropertyChanged(nameof(BadgeIcon));
                 OnPropertyChanged(nameof(BadgeTint));
             }
+
+            if (nameIconChanged)
+                OnPropertyChanged(nameof(NameIcon));
         }
     }
+
+    /// <summary>Icon in front of the name (a cloud sync state); null for none.</summary>
+    public Navigator.Plugins.PluginNameIcon? NameIcon => _decoration?.NameIcon;
 
     /// <summary>Icon catalog key of the badge drawn on the item's icon; null for none.</summary>
     public string? BadgeIcon => _decoration?.Badge?.IconKey;
@@ -388,7 +395,7 @@ public sealed class FileItemViewModel : ObservableObject
 }
 
 /// <summary>
-/// What the folder decorators of plugins say about one item: the badge on its icon and the texts of the plugin columns,
+/// What the folder decorators of plugins say about one item: the badge on its icon, the icon before its name and the texts of the plugin columns,
 /// keyed "{decorator id}.{column id}". Immutable; equal decorations compare equal, so re-applying unchanged results
 /// raises no property changes and redraws nothing.
 /// </summary>
@@ -396,13 +403,16 @@ public sealed class PluginItemDecoration : IEquatable<PluginItemDecoration>
 {
     public static readonly IReadOnlyDictionary<string, string> NoCells = new Dictionary<string, string>(0);
 
-    public PluginItemDecoration(Navigator.Plugins.PluginBadge? badge, IReadOnlyDictionary<string, string>? cells)
+    public PluginItemDecoration(Navigator.Plugins.PluginBadge? badge, IReadOnlyDictionary<string, string>? cells, Navigator.Plugins.PluginNameIcon? nameIcon = null)
     {
         Badge = badge;
+        NameIcon = nameIcon;
         Cells = cells is { Count: > 0 } ? cells : NoCells;
     }
 
     public Navigator.Plugins.PluginBadge? Badge { get; }
+
+    public Navigator.Plugins.PluginNameIcon? NameIcon { get; }
 
     public IReadOnlyDictionary<string, string> Cells { get; }
 
@@ -412,7 +422,7 @@ public sealed class PluginItemDecoration : IEquatable<PluginItemDecoration>
     {
         if (ReferenceEquals(this, other))
             return true;
-        if (other is null || !Equals(Badge, other.Badge) || Cells.Count != other.Cells.Count)
+        if (other is null || !Equals(Badge, other.Badge) || !Equals(NameIcon, other.NameIcon) || Cells.Count != other.Cells.Count)
             return false;
         foreach (var (key, text) in Cells)
         {
@@ -425,7 +435,7 @@ public sealed class PluginItemDecoration : IEquatable<PluginItemDecoration>
 
     public override bool Equals(object? obj) => Equals(obj as PluginItemDecoration);
 
-    public override int GetHashCode() => HashCode.Combine(Badge, Cells.Count);
+    public override int GetHashCode() => HashCode.Combine(Badge, NameIcon, Cells.Count);
 }
 
 /// <summary>Header row inserted in front of each group when grouping is on.</summary>

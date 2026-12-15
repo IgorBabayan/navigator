@@ -144,7 +144,7 @@ public sealed partial class PaneViewModel
         var late = (scope & MenuScope.Local) != 0 && selected.Length > 0
             ? PluginMenuEntriesAsync(new Navigator.Plugins.PluginMenuRequest([.. selected.Select(i => i.FullPath)], CurrentDirectory, IsBackground: false, shiftHeld, ownerWindow()), lifetime.Token)
             : null;
-        return new PaneMenu(PaneMenuComposer.ForItems(input), lifetime, shell, late);
+        return new PaneMenu(PaneMenuComposer.ForItems(input), lifetime, shell, late) { CloudEntries = bridge is null ? null : CloudEntriesAsync(bridge) };
     }
 
     /// <summary>The menu for the empty area of the pane (the shown folder itself).</summary>
@@ -164,7 +164,7 @@ public sealed partial class PaneViewModel
         var late = CurrentDirectory is { } shownFolder
             ? PluginMenuEntriesAsync(new Navigator.Plugins.PluginMenuRequest([], shownFolder, IsBackground: true, shiftHeld, ownerWindow()), lifetime.Token)
             : null;
-        return new PaneMenu(PaneMenuComposer.ForBackground(input), lifetime, shell, late);
+        return new PaneMenu(PaneMenuComposer.ForBackground(input), lifetime, shell, late) { CloudEntries = bridge is null ? null : CloudEntriesAsync(bridge) };
     }
 
     private PaneMenuInput BaseInput(MenuScope scope, bool shiftHeld) => new()
@@ -203,6 +203,13 @@ public sealed partial class PaneViewModel
         {
             return null;
         }
+    }
+
+    /// <summary>The sync client's sub-menu ("OneDrive"), for items in a sync folder.</summary>
+    private async Task<IReadOnlyList<MenuEntry>> CloudEntriesAsync(Task<ShellMenuBridge?> bridge)
+    {
+        var shell = await bridge.ConfigureAwait(false);
+        return shell?.CloudMenu(_services.Localizer["Command.CloudStorage"]) is { } cloud ? [cloud] : [];
     }
 
     private static async Task<IReadOnlyList<MenuEntry>> ShellRemainderAsync(Task<ShellMenuBridge?> bridge, CancellationToken cancellationToken)

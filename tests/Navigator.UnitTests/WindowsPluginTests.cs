@@ -189,7 +189,7 @@ public sealed class WindowsPluginTests
     [TestMethod]
     public void PluginApi_15_AddsPreviewProvidersWithoutBreakingOlderContexts()
     {
-        Assert.AreEqual("1.5", PluginApi.Version);
+        Assert.IsTrue(PluginApi.IsCompatible("1.5"));
         // A context written before 1.5 (no override) still compiles and ignores previews.
         IPluginContext context = new OldContext();
         context.AddPreviewProvider(new FakePreviews(".msg"));

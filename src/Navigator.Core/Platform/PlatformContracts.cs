@@ -411,6 +411,9 @@ public interface IShellMenu : IDisposable
 {
     IReadOnlyList<ShellMenuItem> Items { get; }
 
+    /// <summary>The sync client the items belong to ("OneDrive", "Dropbox"…); null outside sync folders or when unknown.</summary>
+    string? CloudClientName => null;
+
     /// <summary>Entries of a sub-menu; the shell fills some of them ("Send to", "Open with") only when asked.</summary>
     Task<IReadOnlyList<ShellMenuItem>> GetChildrenAsync(ShellMenuItem parent, CancellationToken cancellationToken = default);
 

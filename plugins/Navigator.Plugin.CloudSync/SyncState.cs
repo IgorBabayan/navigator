@@ -19,6 +19,21 @@ internal enum SyncState
 
     /// <summary>Pinned but not downloaded yet: the client is fetching it.</summary>
     Downloading,
+
+    /// <summary>Changed here or in the cloud, waiting for the client.</summary>
+    SyncPending,
+
+    /// <summary>Being uploaded or downloaded now.</summary>
+    Syncing,
+
+    /// <summary>The client could not sync the item (Explorer's red cross).</summary>
+    Error,
+
+    /// <summary>The client wants the user's attention.</summary>
+    Warning,
+
+    /// <summary>The client leaves the item out.</summary>
+    Excluded,
 }
 
 /// <summary>
@@ -52,6 +67,27 @@ internal static partial class SyncStates
             return placeholder ? SyncState.Downloading : SyncState.AlwaysAvailable;
         return placeholder ? SyncState.OnlineOnly : SyncState.Local;
     }
+
+    /// <summary>
+    /// The shell's "Availability status" (System.StorageProviderState, the STORAGEPROVIDERSTATE_* values); null when it has
+    /// nothing to say about the item (0, or a value this version does not know).
+    /// </summary>
+    internal static SyncState? FromShellState(uint value) => value switch
+    {
+        1 => SyncState.OnlineOnly,       // SPARSE
+        2 => SyncState.Local,            // IN_SYNC
+        3 => SyncState.AlwaysAvailable,  // PINNED
+        4 or 5 or 10 => SyncState.SyncPending, // PENDING_UPLOAD, PENDING_DOWNLOAD, PENDING_UNSPECIFIED
+        6 => SyncState.Syncing,          // TRANSFERRING
+        7 => SyncState.Error,
+        8 => SyncState.Warning,
+        9 => SyncState.Excluded,
+        _ => null,
+    };
+
+    /// <summary>States that end without any change to the file itself, so nothing but asking again reveals it.</summary>
+    internal static bool IsUnsettled(SyncState state)
+        => state is SyncState.SyncPending or SyncState.Syncing or SyncState.Downloading or SyncState.Error or SyncState.Warning;
 
     // ── macOS: struct stat (64-bit inodes) is 144 bytes on x64 and arm64; st_flags is at offset 116 ──
 

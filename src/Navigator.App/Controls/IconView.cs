@@ -109,9 +109,7 @@ public sealed class IconView : Control
         var center = new Point(left + (badge / 2), top + (badge / 2));
         context.DrawEllipse(BadgeBackdrop, null, center, (badge / 2) + 0.5, (badge / 2) + 0.5);
 
-        var tint = BadgeTint is { Length: > 0 } hex
-            ? BadgeBrushes.GetOrAdd(hex, static text => Color.TryParse(text, out var color) ? new Avalonia.Media.Immutable.ImmutableSolidColorBrush(color) : Brushes.Gray)
-            : Foreground ?? Brushes.Gray;
+        var tint = BrushOf(BadgeTint) ?? Foreground ?? Brushes.Gray;
         var scale = badge / 24.0;
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(left, top)))
         {
@@ -119,6 +117,11 @@ public sealed class IconView : Control
                 context.DrawGeometry(layerTint ?? tint, null, geometry);
         }
     }
+
+    /// <summary>The shared brush of a "#RRGGBB" color (gray when it cannot be read); null for no color.</summary>
+    internal static IBrush? BrushOf(string? hex) => hex is { Length: > 0 }
+        ? BadgeBrushes.GetOrAdd(hex, static text => Color.TryParse(text, out var color) ? new Avalonia.Media.Immutable.ImmutableSolidColorBrush(color) : Brushes.Gray)
+        : null;
 
     private void RenderIcon(DrawingContext context, double size)
     {
