@@ -5,8 +5,8 @@ using Navigator.Presentation.Localization;
 namespace Navigator.Presentation.Services;
 
 /// <summary>
-/// The conversation about an item other programs have open: names them, asks them to close, and offers to end the ones
-/// that stay. A program is never ended without a second, explicit question.
+/// The conversation about an item other programs have open: names them, asks them to close, or ends the
+/// process the user picked. Nothing is closed or ended without that choice.
 /// </summary>
 public sealed class FileInUseResolver(IFileLockInspector locks)
 {
@@ -17,6 +17,7 @@ public sealed class FileInUseResolver(IFileLockInspector locks)
     {
         ArgumentNullException.ThrowIfNull(ask);
         var askedToClose = new HashSet<(int, DateTime?)>();
+        var acted = false;
         while (true)
         {
             var held = path;
@@ -28,12 +29,11 @@ public sealed class FileInUseResolver(IFileLockInspector locks)
             }
 
             if (processes.Count == 0)
-                return askedToClose.Count > 0 ? new ErrorChoice(ErrorResolution.Retry) : null;
+                return acted ? new ErrorChoice(ErrorResolution.Retry) : null;
 
-            // Only programs that have had their chance to save and close can be ended.
-            var request = new FileInUseRequest(held, processes, Force: false, canSkip);
+            var request = new FileInUseRequest(held, processes, AskedToClose: false, canSkip);
             if (request.Closable.Count > 0 && request.Closable.All(p => askedToClose.Contains((p.Id, p.StartTime))))
-                request = request with { Force = true };
+                request = request with { AskedToClose = true };
 
             var choice = await ask(request).ConfigureAwait(false);
             switch (choice.Action)
@@ -41,9 +41,13 @@ public sealed class FileInUseResolver(IFileLockInspector locks)
                 case FileInUseAction.ClosePrograms:
                     foreach (var process in request.Closable)
                         askedToClose.Add((process.Id, process.StartTime));
-                    // Services and Explorer may still hold the item; the retried step then asks again.
-                    if (await locks.CloseAsync(request.Closable, request.Force, cancellationToken).ConfigureAwait(false))
-                        return new ErrorChoice(ErrorResolution.Retry);
+                    acted = true;
+                    // Whatever still holds the item is asked about again; when nothing does, the step is repeated.
+                    await locks.CloseAsync(request.Closable, force: false, cancellationToken).ConfigureAwait(false);
+                    break;
+                case FileInUseAction.EndProcess when choice.Process is { CanEnd: true } target:
+                    acted = true;
+                    await locks.CloseAsync([target], force: true, cancellationToken).ConfigureAwait(false);
                     break;
                 case FileInUseAction.Retry:
                     return new ErrorChoice(ErrorResolution.Retry);
@@ -56,6 +60,9 @@ public sealed class FileInUseResolver(IFileLockInspector locks)
     }
 }
 
+/// <summary>One program of the dialog; <paramref name="CanEnd"/> shows its "End process" button.</summary>
+public sealed record FileInUseProgram(LockingProcess Process, string Text, bool CanEnd);
+
 /// <summary>The words of the "Item in use" dialog.</summary>
 public sealed class FileInUseText
 {
@@ -65,35 +72,32 @@ public sealed class FileInUseText
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(localizer);
-        var many = request.Closable.Count > 1;
         Title = localizer["InUse.Title"];
-        Message = localizer.Format(request.Force ? "InUse.StillRunning" : "InUse.Message", Path.GetFileName(request.Path));
-        if (request.Closable.Count > 0)
-            CloseButton = localizer[(request.Force, many) switch
-            {
-                (true, true) => "InUse.EndMany",
-                (true, false) => "InUse.EndOne",
-                (false, true) => "InUse.CloseMany",
-                _ => "InUse.CloseOne",
-            }];
-        if (request.Closable.Count < request.Processes.Count)
-            Note = localizer["InUse.SystemNote"];
+        Message = localizer.Format(request.AskedToClose ? "InUse.StillRunning" : "InUse.Message", Path.GetFileName(request.Path));
+        EndButton = localizer["InUse.EndProcess"];
+        if (request.Closable.Count > 0 && !request.AskedToClose)
+            CloseButton = localizer[request.Closable.Count > 1 ? "InUse.CloseMany" : "InUse.CloseOne"];
 
-        var programs = new List<string>(MaxListed + 1);
-        foreach (var process in request.Processes.Take(MaxListed))
-            programs.Add(localizer.Format("InUse.Process", process.DisplayName, process.ProcessName, process.Id));
+        Programs = [.. request.Processes.Take(MaxListed).Select(p =>
+            new FileInUseProgram(p, localizer.Format("InUse.Process", p.DisplayName, p.ProcessName, p.Id), p.CanEnd))];
         if (request.Processes.Count > MaxListed)
-            programs.Add(localizer.Format("InUse.More", request.Processes.Count - MaxListed));
-        Programs = programs;
+            More = localizer.Format("InUse.More", request.Processes.Count - MaxListed);
+        if (request.Processes.Any(p => !p.CanEnd))
+            Note = localizer["InUse.SystemNote"];
     }
 
     public string Title { get; }
 
     public string Message { get; }
 
-    public IReadOnlyList<string> Programs { get; }
+    public IReadOnlyList<FileInUseProgram> Programs { get; }
 
-    /// <summary>Null when nothing in the list can be closed by Navigator.</summary>
+    /// <summary>"…and 3 more", when not every program is listed.</summary>
+    public string? More { get; }
+
+    public string EndButton { get; }
+
+    /// <summary>Null when no program can be asked to close, or all of them were asked already.</summary>
     public string? CloseButton { get; }
 
     public string? Note { get; }

@@ -46,9 +46,7 @@ internal abstract class ProcessFileLockInspector : IFileLockInspector
     public async Task<bool> CloseAsync(IReadOnlyList<LockingProcess> processes, bool force, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(processes);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ExitTimeout);
-        var exits = await Task.WhenAll(processes.Select(p => Task.Run(() => CloseAsync(p, force, timeout.Token), cancellationToken))).ConfigureAwait(false);
+        var exits = await Task.WhenAll(processes.Select(p => Task.Run(() => CloseAsync(p, force, cancellationToken), cancellationToken))).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return Array.TrueForAll(exits, static exited => exited);
     }
@@ -64,34 +62,71 @@ internal abstract class ProcessFileLockInspector : IFileLockInspector
     /// <summary>Asks the program to close; false when there is no way to ask (no window).</summary>
     protected abstract bool RequestClose(Process process);
 
+    /// <summary>Ends a process Navigator has no right to end itself, after the system asked for permission; false when declined.</summary>
+    protected virtual Task<bool> EndElevatedAsync(int processId, CancellationToken cancellationToken) => Task.FromResult(false);
+
     private async Task<bool> CloseAsync(LockingProcess target, bool force, CancellationToken cancellationToken)
     {
-        if (!target.CanClose || target.Id == Environment.ProcessId)
+        if (!(force ? target.CanEnd : target.CanClose) || target.Id == Environment.ProcessId)
             return false;
         try
         {
             using var process = Process.GetProcessById(target.Id);
-            // Ids are reused: a different start time means the program is gone and this is an unrelated one.
-            if (process.StartTime != target.StartTime)
+            if (!IsSame(process, target))
                 return true;
-            if (force)
+            if (!force)
+                return RequestClose(process) && await WaitForExitAsync(target, cancellationToken).ConfigureAwait(false);
+
+            try
+            {
                 process.Kill();
-            else if (!RequestClose(process))
-                return false;
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            }
+            catch (Win32Exception)
+            {
+                if (!await EndElevatedAsync(target.Id, cancellationToken).ConfigureAwait(false))
+                    return false;
+            }
+
+            return await WaitForExitAsync(target, cancellationToken).ConfigureAwait(false);
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             return true; // not running any more
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is Win32Exception or NotSupportedException)
         {
-            return true; // exited while it was being asked
+            return false;
         }
-        catch (Exception ex) when (ex is Win32Exception or OperationCanceledException or NotSupportedException)
+    }
+
+    /// <summary>
+    /// Ids are reused: another name or start time means the program is gone and this is an unrelated one. The start
+    /// time of a process with higher rights cannot be read, so there the name alone has to do.
+    /// </summary>
+    private static bool IsSame(Process process, LockingProcess target)
+        => string.Equals(process.ProcessName, target.ProcessName, StringComparison.Ordinal)
+           && (target.StartTime is null || process.StartTime == target.StartTime);
+
+    /// <summary>Looks the process up again instead of waiting on a handle, which processes with higher rights refuse.</summary>
+    private static async Task<bool> WaitForExitAsync(LockingProcess target, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (true)
         {
-            return false; // runs with higher rights, or did not close in time
+            try
+            {
+                using var process = Process.GetProcessById(target.Id);
+                if (!IsSame(process, target))
+                    return true;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return true;
+            }
+
+            if (Stopwatch.GetElapsedTime(started) > ExitTimeout)
+                return false;
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -108,7 +143,7 @@ internal abstract class ProcessFileLockInspector : IFileLockInspector
             }
             catch (Exception ex) when (ex is Win32Exception or NotSupportedException)
             {
-                // A protected process: listed, but it cannot be closed from here.
+                // Runs with higher rights: it cannot be asked to close, only ended with permission.
             }
 
             var display = DisplayNameOf(process);

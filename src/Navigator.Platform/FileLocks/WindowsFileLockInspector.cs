@@ -106,6 +106,8 @@ internal sealed unsafe partial class WindowsFileLockInspector : ProcessFileLockI
 
     protected override bool RequestClose(Process process) => process.CloseMainWindow();
 
+    protected override Task<bool> EndElevatedAsync(int processId, CancellationToken cancellationToken) => ProcessRunner.EndElevatedAsync(processId, cancellationToken);
+
     private static void QueryFiles(string[] files, HashSet<int> found)
     {
         var key = stackalloc char[SessionKeyLength];

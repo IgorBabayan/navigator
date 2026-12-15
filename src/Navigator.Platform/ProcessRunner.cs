@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Navigator.Platform;
 
@@ -263,6 +264,11 @@ internal static class ProcessRunner
             return null;
         }
     }
+
+    /// <summary>Ends a process with administrator rights (Windows asks for permission first); false when declined or failed.</summary>
+    public static async Task<bool> EndElevatedAsync(int processId, CancellationToken cancellationToken)
+        => await RunWithVerbAsync(Path.Combine(Environment.SystemDirectory, "taskkill.exe"),
+            ["/F", "/PID", processId.ToString(CultureInfo.InvariantCulture)], "runas", cancellationToken).ConfigureAwait(false) == 0;
 
     private static void TryKill(Process process)
     {

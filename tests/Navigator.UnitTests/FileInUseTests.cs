@@ -156,49 +156,59 @@ public sealed class FileInUseTests
     [TestMethod]
     public async Task ClosingPrograms_RetriesTheStep()
     {
-        var locks = new FakeLocks { Running = { App(), Explorer() } };
+        var locks = new FakeLocks { Running = { App(), App(11, "notepad") } };
         var choice = await Resolve(locks, request =>
         {
-            Assert.IsFalse(request.Force);
-            Assert.AreEqual(2, request.Processes.Count);
-            return FileInUseAction.ClosePrograms;
+            Assert.IsFalse(request.AskedToClose);
+            return new FileInUseChoice(FileInUseAction.ClosePrograms);
         });
 
         Assert.AreEqual(ErrorResolution.Retry, choice!.Value.Resolution);
-        CollectionAssert.AreEqual(new[] { "close 10" }, locks.Calls, "Explorer is never closed");
+        CollectionAssert.AreEqual(new[] { "close 10", "close 11" }, locks.Calls);
     }
 
     [TestMethod]
-    public async Task StubbornProgram_IsEndedOnlyAfterASecondQuestion()
+    public async Task EndingAProcess_IsPossibleAtOnce_AndAsksAboutTheRest()
     {
-        var locks = new FakeLocks { Running = { App() }, IgnoresClose = true };
-        var forced = new List<bool>();
+        var service = new LockingProcess(5768, "vmware-authd", "VMware Authorization Service", LockingProcessKind.Service, null);
+        var locks = new FakeLocks { Running = { App(), service } };
+        var asked = 0;
         var choice = await Resolve(locks, request =>
         {
-            forced.Add(request.Force);
-            return FileInUseAction.ClosePrograms;
+            asked++;
+            return new FileInUseChoice(FileInUseAction.EndProcess, Process: request.Processes[0]);
         });
 
         Assert.AreEqual(ErrorResolution.Retry, choice!.Value.Resolution);
-        CollectionAssert.AreEqual(new[] { false, true }, forced);
-        CollectionAssert.AreEqual(new[] { "close 10", "end 10" }, locks.Calls);
+        Assert.AreEqual(2, asked, "only the chosen process is ended");
+        CollectionAssert.AreEqual(new[] { "end 10", "end 5768" }, locks.Calls);
     }
 
     [TestMethod]
-    public async Task NewProgram_GetsItsChanceToClose_BeforeEndingIsOffered()
+    public async Task SystemProcess_IsNeverEnded()
     {
-        var locks = new FakeLocks { Running = { App() }, IgnoresClose = true };
-        var forced = new List<bool>();
-        var choice = await Resolve(locks, request =>
-        {
-            forced.Add(request.Force);
-            if (forced.Count == 1)
-                locks.Running.Add(App(11, "notepad"));
-            return forced.Count < 3 ? FileInUseAction.ClosePrograms : FileInUseAction.Cancel;
-        });
-
+        var locks = new FakeLocks { Running = { Explorer() } };
+        var choice = await Resolve(locks, request => new FileInUseChoice(FileInUseAction.EndProcess, Process: request.Processes[0]));
         Assert.AreEqual(ErrorResolution.Cancel, choice!.Value.Resolution);
-        CollectionAssert.AreEqual(new[] { false, false, true }, forced);
+        Assert.AreEqual(0, locks.Calls.Count);
+    }
+
+    [TestMethod]
+    public async Task ProgramThatStays_IsAskedAboutAgain()
+    {
+        var locks = new FakeLocks { Running = { App() }, IgnoresClose = true };
+        var states = new List<bool>();
+        var choice = await Resolve(locks, request =>
+        {
+            states.Add(request.AskedToClose);
+            return request.AskedToClose
+                ? new FileInUseChoice(FileInUseAction.EndProcess, Process: request.Processes[0])
+                : new FileInUseChoice(FileInUseAction.ClosePrograms);
+        });
+
+        Assert.AreEqual(ErrorResolution.Retry, choice!.Value.Resolution);
+        CollectionAssert.AreEqual(new[] { false, true }, states);
+        CollectionAssert.AreEqual(new[] { "close 10", "end 10" }, locks.Calls);
     }
 
     [TestMethod]
@@ -222,23 +232,27 @@ public sealed class FileInUseTests
         var localizer = new Localizer();
         localizer.SetLanguage("en");
 
-        var one = new FileInUseText(new FileInUseRequest("/x/Virtual Machines", [App()], Force: false, CanSkip: true), localizer);
+        var one = new FileInUseText(new FileInUseRequest("/x/Virtual Machines", [App()], AskedToClose: false, CanSkip: true), localizer);
         StringAssert.Contains(one.Message, "Virtual Machines");
-        Assert.AreEqual("vmware app (vmware, PID 10)", one.Programs.Single());
+        StringAssert.Contains(one.Message, "Unsaved work");
+        Assert.AreEqual("vmware app (vmware, PID 10)", one.Programs.Single().Text);
+        Assert.IsTrue(one.Programs.Single().CanEnd);
+        Assert.AreEqual("End process", one.EndButton);
         Assert.AreEqual("Close program", one.CloseButton);
         Assert.IsNull(one.Note);
 
-        var forced = new FileInUseText(new FileInUseRequest("/x/y", [App(), App(11)], Force: true, CanSkip: true), localizer);
-        Assert.AreEqual("End processes", forced.CloseButton);
-        StringAssert.Contains(forced.Message, "Unsaved work");
+        var asked = new FileInUseText(new FileInUseRequest("/x/y", [App(), App(11)], AskedToClose: true, CanSkip: true), localizer);
+        Assert.IsNull(asked.CloseButton);
+        Assert.IsTrue(asked.Programs.All(p => p.CanEnd));
 
-        var system = new FileInUseText(new FileInUseRequest("/x/y", [Explorer()], Force: false, CanSkip: true), localizer);
+        var system = new FileInUseText(new FileInUseRequest("/x/y", [Explorer()], AskedToClose: false, CanSkip: true), localizer);
         Assert.IsNull(system.CloseButton);
+        Assert.IsFalse(system.Programs.Single().CanEnd);
         Assert.IsNotNull(system.Note);
 
-        var crowd = new FileInUseText(new FileInUseRequest("/x/y", [.. Enumerable.Range(1, 9).Select(i => App(i))], Force: false, CanSkip: true), localizer);
-        Assert.AreEqual(7, crowd.Programs.Count);
-        Assert.AreEqual("…and 3 more", crowd.Programs[^1]);
+        var crowd = new FileInUseText(new FileInUseRequest("/x/y", [.. Enumerable.Range(1, 9).Select(i => App(i))], AskedToClose: false, CanSkip: true), localizer);
+        Assert.AreEqual(6, crowd.Programs.Count);
+        Assert.AreEqual("…and 3 more", crowd.More);
     }
 
     // Platform ---------------------------------------------------------------------------------------------------------
@@ -250,7 +264,10 @@ public sealed class FileInUseTests
         Assert.AreEqual(LockingProcessKind.Service, WindowsProcessLists.KindOf("vmware-authd", 0));
         Assert.AreEqual(LockingProcessKind.System, WindowsProcessLists.KindOf("Explorer", 1));
         Assert.AreEqual(LockingProcessKind.System, WindowsProcessLists.KindOf("svchost", 1));
-        Assert.IsFalse((App() with { StartTime = null }).CanClose, "cannot be told apart from a later process with the same id");
+        var elevated = App() with { StartTime = null };
+        Assert.IsFalse(elevated.CanClose);
+        Assert.IsTrue(elevated.CanEnd, "with the administrator prompt");
+        Assert.IsFalse(Explorer().CanEnd);
     }
 
     [TestMethod]
@@ -378,8 +395,8 @@ public sealed class FileInUseTests
         throw new AssertFailedException($"The process holding '{path}' was not found.");
     }
 
-    private static Task<ErrorChoice?> Resolve(FakeLocks locks, Func<FileInUseRequest, FileInUseAction> answer)
-        => new FileInUseResolver(locks).ResolveAsync("/vm", null, canSkip: true, request => Task.FromResult(new FileInUseChoice(answer(request))), CancellationToken.None);
+    private static Task<ErrorChoice?> Resolve(FakeLocks locks, Func<FileInUseRequest, FileInUseChoice> answer)
+        => new FileInUseResolver(locks).ResolveAsync("/vm", null, canSkip: true, request => Task.FromResult(answer(request)), CancellationToken.None);
 
     private sealed class FakeLocks : IFileLockInspector
     {

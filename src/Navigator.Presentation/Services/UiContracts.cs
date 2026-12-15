@@ -88,24 +88,27 @@ public sealed record FormField(string Id, string Label, FormFieldKind Kind, stri
 public sealed record FormRequest(string Title, string PrimaryText, IReadOnlyList<FormField> Fields);
 
 /// <summary>An item could not be changed because programs have it open.</summary>
-/// <param name="Force">The programs were asked to close and are still running: offer to end them instead.</param>
+/// <param name="AskedToClose">The programs were asked to close and are still running.</param>
 /// <param name="CanSkip">Part of an operation over several items (a rename has nothing to skip).</param>
-public sealed record FileInUseRequest(string Path, IReadOnlyList<LockingProcess> Processes, bool Force, bool CanSkip)
+public sealed record FileInUseRequest(string Path, IReadOnlyList<LockingProcess> Processes, bool AskedToClose, bool CanSkip)
 {
-    /// <summary>The programs Navigator can close; services and system processes are only named.</summary>
+    /// <summary>The programs that can be asked to close; the others can at most be ended.</summary>
     public IReadOnlyList<LockingProcess> Closable { get; } = [.. Processes.Where(p => p.CanClose)];
 }
 
 public enum FileInUseAction
 {
-    /// <summary>Close (or, with <see cref="FileInUseRequest.Force"/>, end) the programs, then try again.</summary>
+    /// <summary>Ask all closable programs to close, then try again.</summary>
     ClosePrograms,
+
+    /// <summary>End <see cref="FileInUseChoice.Process"/> at once, then try again.</summary>
+    EndProcess,
     Retry,
     Skip,
     Cancel,
 }
 
-public readonly record struct FileInUseChoice(FileInUseAction Action, bool ApplyToAll = false);
+public readonly record struct FileInUseChoice(FileInUseAction Action, bool ApplyToAll = false, LockingProcess? Process = null);
 
 /// <summary>Modal dialogs. All methods are called on the UI thread.</summary>
 public interface IDialogService

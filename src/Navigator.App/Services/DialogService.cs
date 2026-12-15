@@ -392,6 +392,8 @@ internal sealed class DialogService(WindowService windows, Localizer localizer, 
     public async Task<ErrorChoice> ResolveErrorAsync(string path, FileOperationErrorKind kind, string message, bool canRetry)
     {
         var dialog = new DialogWindow(localizer["ErrorKind." + kind], localizer.Format("Error.ItemFailed", Path.GetFileName(path)) + Environment.NewLine + message);
+        if (canRetry && IoErrorClassifier.MayBeInUse(kind))
+            dialog.AddContent(new TextBlock { Text = localizer["InUse.NoneFound"], TextWrapping = TextWrapping.Wrap, Classes = { "caption" } });
         var applyAll = new CheckBox { Content = localizer["Conflict.ApplyToAll"] };
         dialog.AddContent(applyAll);
         if (canRetry)
@@ -408,9 +410,29 @@ internal sealed class DialogService(WindowService windows, Localizer localizer, 
     {
         var text = new FileInUseText(request, localizer);
         var dialog = new DialogWindow(text.Title, text.Message) { Width = 640 };
-        var programs = new StackPanel { Spacing = 4 };
-        foreach (var line in text.Programs)
-            programs.Children.Add(new TextBlock { Text = line, TextTrimming = TextTrimming.CharacterEllipsis });
+        LockingProcess? ended = null;
+        var programs = new StackPanel { Spacing = 8 };
+        foreach (var program in text.Programs)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            row.Children.Add(new TextBlock { Text = program.Text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            if (program.CanEnd)
+            {
+                var end = new Button { Content = text.EndButton, Classes = { "danger" }, Margin = new Avalonia.Thickness(12, 0, 0, 0) };
+                end.Click += (_, _) =>
+                {
+                    ended = program.Process;
+                    dialog.CloseWith("end");
+                };
+                Grid.SetColumn(end, 1);
+                row.Children.Add(end);
+            }
+
+            programs.Children.Add(row);
+        }
+
+        if (text.More is { } more)
+            programs.Children.Add(new TextBlock { Text = more, Classes = { "caption" } });
         dialog.AddContent(programs);
         if (text.Note is { } note)
             dialog.AddContent(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Classes = { "caption" } });
@@ -423,11 +445,7 @@ internal sealed class DialogService(WindowService windows, Localizer localizer, 
         }
 
         if (text.CloseButton is { } close)
-        {
-            var button = dialog.AddButton(close, "close");
-            if (request.Force)
-                button.Classes.Add("danger");
-        }
+            dialog.AddButton(close, "close");
 
         // Enter never closes someone else's program: trying again is the default.
         dialog.AddButton(localizer["Error.Retry"], "retry", isDefault: true);
@@ -439,11 +457,12 @@ internal sealed class DialogService(WindowService windows, Localizer localizer, 
         var action = result switch
         {
             "close" => FileInUseAction.ClosePrograms,
+            "end" => FileInUseAction.EndProcess,
             "retry" => FileInUseAction.Retry,
             "skip" => FileInUseAction.Skip,
             _ => FileInUseAction.Cancel,
         };
-        return new FileInUseChoice(action, applyAll?.IsChecked == true);
+        return new FileInUseChoice(action, applyAll?.IsChecked == true, ended);
     }
 
     public async Task ShowMessageAsync(string title, string message)
