@@ -3,6 +3,7 @@ name: Release
 # Every pull request merged into `release` publishes a new GitHub Release (docs/RELEASE.md).
 # Safety properties:
 #   * Only merged PRs (or a manual run on the release branch) can release; closed-unmerged PRs never do.
+#   * Every release is signed: without a matching update key pair the run stops before the tests.
 #   * All tests must pass before anything else happens: no version tag is reserved and nothing is built otherwise.
 #   * The exact merge commit is built; the tag points at that commit; all packages come from it.
 #   * Versions are reserved by atomically pushing the tag (a duplicate push fails), so concurrent
@@ -69,6 +70,40 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
+      - name: Check the update signing keys
+        # Fails before anything is built when a key is missing or the two do not belong together.
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UPDATE_SIGNING_KEY" ] || [ -z "$UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::Set the UPDATE_SIGNING_KEY secret and the UPDATE_PUBLIC_KEY variable (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          if [[ "$UPDATE_PUBLIC_KEY" =~ [[:space:]] ]]; then
+            echo "::error::UPDATE_PUBLIC_KEY must be a single line of Base64."
+            exit 1
+          fi
+          umask 077
+          keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT
+          printf '%s' "$UPDATE_SIGNING_KEY" | base64 -d > "$keys/private.der" || { echo "::error::UPDATE_SIGNING_KEY is not Base64."; exit 1; }
+          printf '%s' "$UPDATE_PUBLIC_KEY" | base64 -d > "$keys/public.der" || { echo "::error::UPDATE_PUBLIC_KEY is not Base64."; exit 1; }
+          details=$(openssl pkey -pubin -inform DER -in "$keys/public.der" -noout -text 2>/dev/null || true)
+          if [[ "$details" != *prime256v1* ]]; then
+            echo "::error::UPDATE_PUBLIC_KEY is not an ECDSA P-256 public key."
+            exit 1
+          fi
+          # The release tool reads PKCS#8 only (openssl genpkey -outform DER writes another format).
+          openssl pkcs8 -nocrypt -inform DER -in "$keys/private.der" -out /dev/null 2>/dev/null \
+            || { echo "::error::UPDATE_SIGNING_KEY is not an unencrypted PKCS#8 private key."; exit 1; }
+          echo "Navigator key check" > "$keys/probe"
+          openssl dgst -sha256 -sign "$keys/private.der" -keyform DER -out "$keys/probe.sig" "$keys/probe" 2>/dev/null \
+            || { echo "::error::UPDATE_SIGNING_KEY is not a private key."; exit 1; }
+          openssl dgst -sha256 -verify "$keys/public.der" -keyform DER -signature "$keys/probe.sig" "$keys/probe" > /dev/null 2>&1 \
+            || { echo "::error::UPDATE_SIGNING_KEY and UPDATE_PUBLIC_KEY are not a pair."; exit 1; }
+          echo "The update signing keys are set and match."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
@@ -202,7 +237,7 @@ jobs:
       - name: Publish (self-contained)
         shell: bash
         env:
-          UPDATE_PUBLIC_KEY: ${{ vars.NAVIGATOR_UPDATE_PUBLIC_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
         run: >
           dotnet publish src/Navigator.App/Navigator.App.csproj -c Release -r "$RID" --self-contained true
           -p:AppVersion="$VERSION" -p:UpdateRepository="${{ github.repository }}" -p:UpdatePublicKey="$UPDATE_PUBLIC_KEY"
@@ -275,8 +310,8 @@ jobs:
 
       - name: Checksums, manifest and signature
         env:
-          NAVIGATOR_UPDATE_SIGNING_KEY: ${{ secrets.NAVIGATOR_UPDATE_SIGNING_KEY }}
-          UPDATE_PUBLIC_KEY: ${{ vars.NAVIGATOR_UPDATE_PUBLIC_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
           # OAuth clients of the cloud plugins (public desktop clients; embedded into the plugin packages).
           NAVIGATOR_GOOGLE_CLIENT_ID: ${{ vars.NAVIGATOR_GOOGLE_CLIENT_ID }}
           NAVIGATOR_GOOGLE_CLIENT_SECRET: ${{ vars.NAVIGATOR_GOOGLE_CLIENT_SECRET }}
@@ -288,7 +323,6 @@ jobs:
           printf 'Navigator %s\n\nBuilt from %s.\n' "$VERSION" "$COMMIT" > notes.md
           tool manifest --version "$VERSION" --commit "$COMMIT" --channel stable --assets dist --notes notes.md --out dist/update-manifest.json
           tool sign --manifest dist/update-manifest.json --out dist/update-manifest.json.sig
-          [ -s dist/update-manifest.json.sig ] || rm -f dist/update-manifest.json.sig
 
           # Plugin shop: every packaged plugin (projects with a NavigatorPluginId; the built-in Network plugin ships
           # inside the app) becomes a .navplugin asset, listed in a catalog signed like the update manifest.
@@ -299,12 +333,11 @@ jobs:
           cp artifacts/plugins/*.navplugin dist/
           tool plugin-catalog --packages artifacts/plugins --app-version "$VERSION" --out dist/plugin-catalog.json
           tool sign --manifest dist/plugin-catalog.json --out dist/plugin-catalog.json.sig
-          [ -s dist/plugin-catalog.json.sig ] || rm -f dist/plugin-catalog.json.sig
           tool checksums --assets dist --out dist/SHA256SUMS.txt
-          verify_args=(--manifest dist/update-manifest.json --assets dist --require win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64,osx-x64)
-          if [ -n "${UPDATE_PUBLIC_KEY:-}" ]; then verify_args+=(--public-key "$UPDATE_PUBLIC_KEY" --signature dist/update-manifest.json.sig); fi
+          verify_args=(--manifest dist/update-manifest.json --assets dist --require win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64,osx-x64
+            --public-key "$UPDATE_PUBLIC_KEY" --signature dist/update-manifest.json.sig)
           tool verify "${verify_args[@]}"
-          if [ -n "${UPDATE_PUBLIC_KEY:-}" ] && [ ! -s dist/plugin-catalog.json.sig ]; then echo "::error::plugin-catalog.json is not signed"; exit 1; fi
+          tool verify-signature --file dist/plugin-catalog.json --public-key "$UPDATE_PUBLIC_KEY" --signature dist/plugin-catalog.json.sig
           (cd dist && sha256sum -c SHA256SUMS.txt)
           ls -la dist
 

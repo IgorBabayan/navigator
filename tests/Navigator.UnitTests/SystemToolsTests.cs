@@ -55,7 +55,11 @@ public sealed class SystemToolsTests
     public void WindowsCanPrint_QueriesVerbWithoutThrowing()
     {
         if (!OperatingSystem.IsWindows())
+        {
             Assert.Inconclusive("Windows-specific shell verb lookup.");
+            return;
+        }
+
         AssertWindowsCanPrint();
     }
 

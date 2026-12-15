@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Navigator.Core.Versioning;
 using Navigator.ReleaseTool;
@@ -8,8 +9,9 @@ using Navigator.Updater;
 //   is-newest     --version X --tags-file tags.txt            -> prints true/false (should this release be "Latest"?)
 //   manifest      --version X --commit SHA --channel stable --assets dist [--notes notes.md] --out update-manifest.json
 //   checksums     --assets dist --out SHA256SUMS.txt
-//   sign          --manifest update-manifest.json --out update-manifest.json.sig   (key in NAVIGATOR_UPDATE_SIGNING_KEY)
+//   sign          --manifest update-manifest.json --out update-manifest.json.sig   (key in UPDATE_SIGNING_KEY)
 //   verify        --manifest update-manifest.json --assets dist [--require win-x64,linux-x64] [--public-key KEY --signature FILE]
+//   verify-signature --file plugin-catalog.json --public-key KEY --signature plugin-catalog.json.sig
 //   plugin-catalog --packages artifacts/plugins --app-version X --out plugin-catalog.json   (plugin shop list; sign it with "sign")
 //   keygen
 var command = args.FirstOrDefault();
@@ -56,11 +58,11 @@ try
 
         case "sign":
         {
-            var key = Environment.GetEnvironmentVariable("NAVIGATOR_UPDATE_SIGNING_KEY");
+            var key = Environment.GetEnvironmentVariable("UPDATE_SIGNING_KEY");
             if (string.IsNullOrWhiteSpace(key))
             {
-                Console.Error.WriteLine("NAVIGATOR_UPDATE_SIGNING_KEY is not set; the manifest stays unsigned.");
-                return 0;
+                Console.Error.WriteLine("::error::UPDATE_SIGNING_KEY is not set; releases must be signed.");
+                return 1;
             }
 
             var bytes = File.ReadAllBytes(Required(options, "manifest"));
@@ -76,8 +78,9 @@ try
             var required = (options.GetValueOrDefault("require") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var problems = (await ReleaseLogic.VerifyAsync(manifest, Required(options, "assets"), required)).ToList();
 
-            if (options.TryGetValue("public-key", out var publicKey) && publicKey.Length > 0)
+            if (options.ContainsKey("public-key"))
             {
+                var publicKey = Required(options, "public-key");
                 var signaturePath = Required(options, "signature");
                 if (!File.Exists(signaturePath) || !ManifestSignature.Verify(bytes, File.ReadAllText(signaturePath), publicKey))
                     problems.Add("manifest signature does not verify");
@@ -86,6 +89,17 @@ try
             foreach (var problem in problems)
                 Console.Error.WriteLine($"::error::{problem}");
             return problems.Count == 0 ? 0 : 1;
+        }
+
+        case "verify-signature":
+        {
+            var file = Required(options, "file");
+            var publicKey = Required(options, "public-key");
+            var signature = File.ReadAllText(Required(options, "signature"));
+            if (ManifestSignature.Verify(File.ReadAllBytes(file), signature, publicKey))
+                return 0;
+            Console.Error.WriteLine($"::error::the signature of {Path.GetFileName(file)} does not verify");
+            return 1;
         }
 
         case "plugin-catalog":
@@ -99,19 +113,19 @@ try
         case "keygen":
         {
             var (privateKey, publicKey) = ManifestSignature.CreateKeyPair();
-            Console.WriteLine("Private key (store as the NAVIGATOR_UPDATE_SIGNING_KEY secret):");
+            Console.WriteLine("Private key (store as the UPDATE_SIGNING_KEY secret):");
             Console.WriteLine(privateKey);
-            Console.WriteLine("Public key (store as the NAVIGATOR_UPDATE_PUBLIC_KEY variable):");
+            Console.WriteLine("Public key (store as the UPDATE_PUBLIC_KEY variable):");
             Console.WriteLine(publicKey);
             return 0;
         }
 
         default:
-            Console.Error.WriteLine("Commands: next-version, is-newest, manifest, checksums, sign, verify, plugin-catalog, keygen");
+            Console.Error.WriteLine("Commands: next-version, is-newest, manifest, checksums, sign, verify, verify-signature, plugin-catalog, keygen");
             return 2;
     }
 }
-catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or ArgumentException or KeyNotFoundException)
+catch (Exception ex) when (ex is IOException or CryptographicException or InvalidDataException or FormatException or ArgumentException or KeyNotFoundException)
 {
     Console.Error.WriteLine($"::error::{ex.Message}");
     return 1;
