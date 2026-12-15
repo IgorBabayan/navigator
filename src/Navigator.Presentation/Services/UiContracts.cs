@@ -87,6 +87,26 @@ public sealed record FormField(string Id, string Label, FormFieldKind Kind, stri
 /// <summary>A small modal form (plugin connection settings). The result maps field ids to values.</summary>
 public sealed record FormRequest(string Title, string PrimaryText, IReadOnlyList<FormField> Fields);
 
+/// <summary>An item could not be changed because programs have it open.</summary>
+/// <param name="Force">The programs were asked to close and are still running: offer to end them instead.</param>
+/// <param name="CanSkip">Part of an operation over several items (a rename has nothing to skip).</param>
+public sealed record FileInUseRequest(string Path, IReadOnlyList<LockingProcess> Processes, bool Force, bool CanSkip)
+{
+    /// <summary>The programs Navigator can close; services and system processes are only named.</summary>
+    public IReadOnlyList<LockingProcess> Closable { get; } = [.. Processes.Where(p => p.CanClose)];
+}
+
+public enum FileInUseAction
+{
+    /// <summary>Close (or, with <see cref="FileInUseRequest.Force"/>, end) the programs, then try again.</summary>
+    ClosePrograms,
+    Retry,
+    Skip,
+    Cancel,
+}
+
+public readonly record struct FileInUseChoice(FileInUseAction Action, bool ApplyToAll = false);
+
 /// <summary>Modal dialogs. All methods are called on the UI thread.</summary>
 public interface IDialogService
 {
@@ -109,6 +129,9 @@ public interface IDialogService
     Task<IReadOnlyDictionary<string, NameConflictAction>?> ResolveNameConflictsAsync(IReadOnlyList<NameConflict> conflicts);
 
     Task<ErrorChoice> ResolveErrorAsync(string path, FileOperationErrorKind kind, string message, bool canRetry);
+
+    /// <summary>"Item in use": the programs that hold it, and what to do about them.</summary>
+    Task<FileInUseChoice> ResolveInUseAsync(FileInUseRequest request);
 
     Task ShowMessageAsync(string title, string message);
 

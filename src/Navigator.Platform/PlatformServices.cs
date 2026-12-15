@@ -28,6 +28,16 @@ public static class PlatformServices
         return new UnsupportedTrash();
     }
 
+    /// <summary>Which programs keep an item from being moved (Windows, Linux); elsewhere the plain error dialog is shown.</summary>
+    public static IFileLockInspector CreateFileLockInspector()
+    {
+        if (OperatingSystem.IsWindows())
+            return new FileLocks.WindowsFileLockInspector();
+        if (OperatingSystem.IsLinux())
+            return new FileLocks.LinuxFileLockInspector();
+        return UnsupportedFileLockInspector.Instance;
+    }
+
     /// <summary>Desktop and lock screen pictures ("Set as").</summary>
     public static IDesktopBackgroundService CreateDesktopBackground(IPlatformInfo platform)
     {

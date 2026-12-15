@@ -120,4 +120,7 @@ public sealed class PlannedConflictInteraction(IReadOnlyCollection<string> repla
 
     public ValueTask<ErrorChoice> ResolveErrorAsync(string path, FileOperationErrorKind kind, string message, bool canRetry, CancellationToken cancellationToken)
         => _fallback.ResolveErrorAsync(path, kind, message, canRetry, cancellationToken);
+
+    public ValueTask<ErrorChoice> ResolveInUseAsync(string path, string? replacedPath, FileOperationErrorKind kind, string message, CancellationToken cancellationToken)
+        => _fallback.ResolveInUseAsync(path, replacedPath, kind, message, cancellationToken);
 }

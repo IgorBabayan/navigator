@@ -404,6 +404,48 @@ internal sealed class DialogService(WindowService windows, Localizer localizer, 
         return new ErrorChoice(resolution, applyAll.IsChecked == true);
     }
 
+    public async Task<FileInUseChoice> ResolveInUseAsync(FileInUseRequest request)
+    {
+        var text = new FileInUseText(request, localizer);
+        var dialog = new DialogWindow(text.Title, text.Message) { Width = 640 };
+        var programs = new StackPanel { Spacing = 4 };
+        foreach (var line in text.Programs)
+            programs.Children.Add(new TextBlock { Text = line, TextTrimming = TextTrimming.CharacterEllipsis });
+        dialog.AddContent(programs);
+        if (text.Note is { } note)
+            dialog.AddContent(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Classes = { "caption" } });
+
+        CheckBox? applyAll = null;
+        if (request.CanSkip)
+        {
+            applyAll = new CheckBox { Content = localizer["InUse.SkipAll"] };
+            dialog.AddContent(applyAll);
+        }
+
+        if (text.CloseButton is { } close)
+        {
+            var button = dialog.AddButton(close, "close");
+            if (request.Force)
+                button.Classes.Add("danger");
+        }
+
+        // Enter never closes someone else's program: trying again is the default.
+        dialog.AddButton(localizer["Error.Retry"], "retry", isDefault: true);
+        if (request.CanSkip)
+            dialog.AddButton(localizer["Conflict.Skip"], "skip");
+        dialog.AddButton(localizer["Dialog.Cancel"], "cancel", isCancel: true);
+
+        var result = await dialog.ShowFor(Owner).ConfigureAwait(true);
+        var action = result switch
+        {
+            "close" => FileInUseAction.ClosePrograms,
+            "retry" => FileInUseAction.Retry,
+            "skip" => FileInUseAction.Skip,
+            _ => FileInUseAction.Cancel,
+        };
+        return new FileInUseChoice(action, applyAll?.IsChecked == true);
+    }
+
     public async Task ShowMessageAsync(string title, string message)
     {
         var dialog = new DialogWindow(title, message);

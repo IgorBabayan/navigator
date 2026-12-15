@@ -65,6 +65,7 @@ internal static class CompositionRoot
         services.AddSingleton<IVolumeLocator, VolumeLocator>();
         services.AddSingleton(_ => PlatformServices.CreateTrash());
         services.AddSingleton(_ => PlatformServices.CreateLauncher());
+        services.AddSingleton(_ => PlatformServices.CreateFileLockInspector());
         services.AddSingleton<INativeNotificationService, NativeNotificationService>();
         services.AddSingleton<IFileOwnershipProvider, FileOwnershipProvider>();
         // Preview and Properties: each created on first use (the space bar, a media thumbnail, a Properties tab).
