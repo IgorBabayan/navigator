@@ -50,7 +50,10 @@ UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+; Running copies are asked to close first (they save their session); one that is still there when the Restart Manager's
+; timeout ends is closed by force. Without "force" a silent update aborts: up to 1.0.36 Navigator refused to close while it
+; asked about several open tabs.
+CloseApplications=force
 RestartApplications=no
 MinVersion=10.0.17763
 
