@@ -71,13 +71,16 @@ internal sealed class DialogWindow : Window
 
         if (isCancel)
             _cancelResult = result;
-        button.Click += (_, _) =>
-        {
-            _result = result;
-            Close(result);
-        };
+        button.Click += (_, _) => CloseWith(result);
         _buttons.Children.Add(button);
         return button;
+    }
+
+    /// <summary>Answers the dialog from a control in its content.</summary>
+    public void CloseWith(string result)
+    {
+        _result = result;
+        Close(result);
     }
 
     public async Task<string> ShowFor(Window? owner)

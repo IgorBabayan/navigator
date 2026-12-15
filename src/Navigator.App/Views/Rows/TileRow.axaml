@@ -24,7 +24,10 @@
                 <Image Source="{Binding Thumbnail, Converter={x:Static v:ImageConverter.Instance}}" Stretch="Uniform" />
               </Border>
             </Panel>
-            <TextBlock Classes="itemName" Classes.encrypted="{Binding IsEncryptedTint}" Classes.compressed="{Binding IsCompressedTint}" Text="{Binding DisplayName}" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Font.Caption}" />
+            <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center">
+              <c:NameIconView Icon="{Binding NameIcon}" VerticalAlignment="Top" />
+              <TextBlock Grid.Column="1" Classes="itemName" Classes.encrypted="{Binding IsEncryptedTint}" Classes.compressed="{Binding IsCompressedTint}" Text="{Binding DisplayName}" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Font.Caption}" />
+            </Grid>
           </StackPanel>
           <Border Classes="rowCheck" HorizontalAlignment="Left" VerticalAlignment="Top"><c:IconView Kind="Check" /></Border>
           </Panel>

@@ -4,6 +4,10 @@ namespace Navigator.Core.Operations;
 public static class IoErrorClassifier
 {
     // Windows HRESULTs (0x8007xxxx = Win32 error codes)
+    private const int ErrorAccessDenied = unchecked((int)0x80070005);
+    private const int ErrorCurrentDirectory = unchecked((int)0x80070010);
+    private const int ErrorBusy = unchecked((int)0x800700AA);
+    private const int ErrorUserMappedFile = unchecked((int)0x800704C8);
     private const int ErrorSharingViolation = unchecked((int)0x80070020);
     private const int ErrorLockViolation = unchecked((int)0x80070021);
     private const int ErrorHandleDiskFull = unchecked((int)0x80070027);
@@ -50,16 +54,7 @@ public static class IoErrorClassifier
     {
         if (OperatingSystem.IsWindows())
         {
-            return hresult switch
-            {
-                ErrorSharingViolation or ErrorLockViolation => FileOperationErrorKind.FileInUse,
-                ErrorDiskFull or ErrorHandleDiskFull => FileOperationErrorKind.DiskFull,
-                ErrorNotReady => FileOperationErrorKind.DeviceNotReady,
-                ErrorFileExists or ErrorAlreadyExists => FileOperationErrorKind.AlreadyExists,
-                ErrorInvalidName => FileOperationErrorKind.InvalidName,
-                ErrorNetNameDeleted or ErrorBadNetPath or ErrorUnexpectedNetworkError => FileOperationErrorKind.NetworkError,
-                _ => FileOperationErrorKind.Unknown,
-            };
+            return ClassifyWindows(hresult);
         }
 
         var mac = OperatingSystem.IsMacOS();
@@ -79,6 +74,39 @@ public static class IoErrorClassifier
             _ => FileOperationErrorKind.Unknown,
         };
     }
+
+    internal static FileOperationErrorKind ClassifyWindows(int hresult) => hresult switch
+    {
+        ErrorSharingViolation or ErrorLockViolation or ErrorCurrentDirectory or ErrorBusy or ErrorUserMappedFile => FileOperationErrorKind.FileInUse,
+        // Directory.Move reports a refused folder rename as a plain IOException, not as UnauthorizedAccessException.
+        ErrorAccessDenied => FileOperationErrorKind.AccessDenied,
+        ErrorDiskFull or ErrorHandleDiskFull => FileOperationErrorKind.DiskFull,
+        ErrorNotReady => FileOperationErrorKind.DeviceNotReady,
+        ErrorFileExists or ErrorAlreadyExists => FileOperationErrorKind.AlreadyExists,
+        ErrorInvalidName => FileOperationErrorKind.InvalidName,
+        ErrorNetNameDeleted or ErrorBadNetPath or ErrorUnexpectedNetworkError => FileOperationErrorKind.NetworkError,
+        _ => FileOperationErrorKind.Unknown,
+    };
+
+    /// <summary>
+    /// Codes of the Windows shell's file operations (SHFileOperation). "Access denied" and "in use" keep their meaning, so the user is told which program holds the item. 0x78 is the
+    /// shell's own "access denied on the source"; its other private codes overlap Win32 ones and stay generic.
+    /// </summary>
+    public static int ShellErrorToHResult(int result) => result switch
+    {
+        5 or 0x78 => unchecked((int)0x80070005),
+        32 or 33 => unchecked((int)0x80070000) | result,
+        _ => unchecked((int)0x80131620), // COR_E_IO, the default of IOException
+    };
+
+    /// <summary>
+    /// Whether an open handle can be the cause. Windows answers "access denied", not "in use", when a folder is renamed
+    /// while something below it is open; on Unix access denied is always about permissions.
+    /// </summary>
+    public static bool MayBeInUse(FileOperationErrorKind kind) => MayBeInUse(kind, OperatingSystem.IsWindows());
+
+    internal static bool MayBeInUse(FileOperationErrorKind kind, bool windows)
+        => kind == FileOperationErrorKind.FileInUse || (windows && kind == FileOperationErrorKind.AccessDenied);
 
     /// <summary>Errors where retrying the same step cannot succeed without the user changing something first.</summary>
     public static bool IsRetryable(FileOperationErrorKind kind)

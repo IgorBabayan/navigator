@@ -106,6 +106,13 @@ public interface IFileOperationInteraction
     ValueTask<ConflictChoice> ResolveConflictAsync(ConflictInfo conflict, CancellationToken cancellationToken);
 
     ValueTask<ErrorChoice> ResolveErrorAsync(string path, FileOperationErrorKind kind, string message, bool canRetry, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A retryable failure an open handle may have caused (<see cref="IoErrorClassifier.MayBeInUse(FileOperationErrorKind)"/>).
+    /// <paramref name="replacedPath"/> is the existing item the step was replacing, if any: it can be the one in use.
+    /// </summary>
+    ValueTask<ErrorChoice> ResolveInUseAsync(string path, string? replacedPath, FileOperationErrorKind kind, string message, CancellationToken cancellationToken)
+        => ResolveErrorAsync(path, kind, message, canRetry: true, cancellationToken);
 }
 
 /// <summary>Non-interactive policy (tests, scripted operations, undo/redo).</summary>

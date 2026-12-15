@@ -392,6 +392,8 @@ internal sealed class DialogService(WindowService windows, Localizer localizer, 
     public async Task<ErrorChoice> ResolveErrorAsync(string path, FileOperationErrorKind kind, string message, bool canRetry)
     {
         var dialog = new DialogWindow(localizer["ErrorKind." + kind], localizer.Format("Error.ItemFailed", Path.GetFileName(path)) + Environment.NewLine + message);
+        if (canRetry && IoErrorClassifier.MayBeInUse(kind))
+            dialog.AddContent(new TextBlock { Text = localizer["InUse.NoneFound"], TextWrapping = TextWrapping.Wrap, Classes = { "caption" } });
         var applyAll = new CheckBox { Content = localizer["Conflict.ApplyToAll"] };
         dialog.AddContent(applyAll);
         if (canRetry)
@@ -402,6 +404,65 @@ internal sealed class DialogService(WindowService windows, Localizer localizer, 
         var result = await dialog.ShowFor(Owner).ConfigureAwait(true);
         var resolution = result switch { "retry" => ErrorResolution.Retry, "skip" => ErrorResolution.Skip, _ => ErrorResolution.Cancel };
         return new ErrorChoice(resolution, applyAll.IsChecked == true);
+    }
+
+    public async Task<FileInUseChoice> ResolveInUseAsync(FileInUseRequest request)
+    {
+        var text = new FileInUseText(request, localizer);
+        var dialog = new DialogWindow(text.Title, text.Message) { Width = 640 };
+        LockingProcess? ended = null;
+        var programs = new StackPanel { Spacing = 8 };
+        foreach (var program in text.Programs)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            row.Children.Add(new TextBlock { Text = program.Text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            if (program.CanEnd)
+            {
+                var end = new Button { Content = text.EndButton, Classes = { "danger" }, Margin = new Avalonia.Thickness(12, 0, 0, 0) };
+                end.Click += (_, _) =>
+                {
+                    ended = program.Process;
+                    dialog.CloseWith("end");
+                };
+                Grid.SetColumn(end, 1);
+                row.Children.Add(end);
+            }
+
+            programs.Children.Add(row);
+        }
+
+        if (text.More is { } more)
+            programs.Children.Add(new TextBlock { Text = more, Classes = { "caption" } });
+        dialog.AddContent(programs);
+        if (text.Note is { } note)
+            dialog.AddContent(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Classes = { "caption" } });
+
+        CheckBox? applyAll = null;
+        if (request.CanSkip)
+        {
+            applyAll = new CheckBox { Content = localizer["InUse.SkipAll"] };
+            dialog.AddContent(applyAll);
+        }
+
+        if (text.CloseButton is { } close)
+            dialog.AddButton(close, "close");
+
+        // Enter never closes someone else's program: trying again is the default.
+        dialog.AddButton(localizer["Error.Retry"], "retry", isDefault: true);
+        if (request.CanSkip)
+            dialog.AddButton(localizer["Conflict.Skip"], "skip");
+        dialog.AddButton(localizer["Dialog.Cancel"], "cancel", isCancel: true);
+
+        var result = await dialog.ShowFor(Owner).ConfigureAwait(true);
+        var action = result switch
+        {
+            "close" => FileInUseAction.ClosePrograms,
+            "end" => FileInUseAction.EndProcess,
+            "retry" => FileInUseAction.Retry,
+            "skip" => FileInUseAction.Skip,
+            _ => FileInUseAction.Cancel,
+        };
+        return new FileInUseChoice(action, applyAll?.IsChecked == true, ended);
     }
 
     public async Task ShowMessageAsync(string title, string message)

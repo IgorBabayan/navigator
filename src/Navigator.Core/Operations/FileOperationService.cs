@@ -1,4 +1,5 @@
 using Navigator.Core.IO;
+using Navigator.Core.Monitoring;
 using Navigator.Core.Platform;
 
 namespace Navigator.Core.Operations;
@@ -321,6 +322,23 @@ public sealed class FileOperationService
     }
 
     private static void MoveItem(string from, string to, bool isDirectory)
+    {
+        try
+        {
+            MoveItemCore(from, to, isDirectory);
+        }
+        catch (Exception locked) when (isDirectory && locked is IOException or UnauthorizedAccessException
+                                       && IoErrorClassifier.MayBeInUse(IoErrorClassifier.Classify(locked)))
+        {
+            // Navigator's own watches below the folder (another tab, the folder tree) must not be what blocks the rename.
+            using var released = FolderWatches.Suspend(from);
+            if (released is null)
+                throw;
+            MoveItemCore(from, to, isDirectory);
+        }
+    }
+
+    private static void MoveItemCore(string from, string to, bool isDirectory)
     {
         if (isDirectory)
             Directory.Move(from, to);

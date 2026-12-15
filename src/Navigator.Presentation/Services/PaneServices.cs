@@ -39,7 +39,8 @@ public sealed class PaneServices(
     IAudioPreviewPlayer audioPlayer,
     ILoggerFactory loggerFactory,
     ItemActionServices? itemActions = null,
-    FrequentFolders? frequentFolders = null)
+    FrequentFolders? frequentFolders = null,
+    IFileLockInspector? fileLocks = null)
 {
     public SettingsService Settings { get; } = settings;
 
@@ -113,6 +114,9 @@ public sealed class PaneServices(
     /// <summary>Folders opened most often (Quick access, the jump list); in memory only when none is given (tests).</summary>
     public FrequentFolders Frequent { get; } = frequentFolders ?? new FrequentFolders(null);
 
+    /// <summary>Names the programs that keep an item in use and offers to close them.</summary>
+    public FileInUseResolver InUse { get; } = new(fileLocks ?? UnsupportedFileLockInspector.Instance);
+
     private static DirectoryListingCache FollowSettings(DirectoryListingCache cache, SettingsService settings)
     {
         cache.Resize(settings.Current.Performance.DirectoryCacheEntries);
@@ -125,7 +129,7 @@ public sealed class PaneServices(
     }
 
     /// <summary>Operation callbacks routed to dialogs on the UI thread.</summary>
-    public IFileOperationInteraction CreateInteraction() => new DialogInteraction(Dispatcher, Dialogs);
+    public IFileOperationInteraction CreateInteraction() => new DialogInteraction(Dispatcher, Dialogs, InUse);
 }
 
 /// <summary>The platform services behind the item actions: desktop pictures, fonts, drives and sharing.</summary>
@@ -151,48 +155,42 @@ public sealed class ItemActionServices(IDesktopBackgroundService backgrounds, IF
 }
 
 /// <summary>Bridges background operation questions (conflicts, errors) to modal dialogs on the UI thread.</summary>
-public sealed class DialogInteraction(IUiDispatcher dispatcher, IDialogService dialogs) : IFileOperationInteraction, IDisposable
+public sealed class DialogInteraction(IUiDispatcher dispatcher, IDialogService dialogs, FileInUseResolver? inUse = null) : IFileOperationInteraction, IDisposable
 {
     public void Dispose() => _oneAtATime.Dispose();
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
 
-    public async ValueTask<ConflictChoice> ResolveConflictAsync(ConflictInfo conflict, CancellationToken cancellationToken)
+    public ValueTask<ConflictChoice> ResolveConflictAsync(ConflictInfo conflict, CancellationToken cancellationToken)
+        => AskAsync(() => dialogs.ResolveConflictAsync(conflict), cancellationToken);
+
+    public ValueTask<ErrorChoice> ResolveErrorAsync(string path, FileOperationErrorKind kind, string message, bool canRetry, CancellationToken cancellationToken)
+        => AskAsync(() => dialogs.ResolveErrorAsync(path, kind, message, canRetry), cancellationToken);
+
+    public async ValueTask<ErrorChoice> ResolveInUseAsync(string path, string? replacedPath, FileOperationErrorKind kind, string message, CancellationToken cancellationToken)
     {
-        await _oneAtATime.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        if (inUse is not null)
         {
-            var completion = new TaskCompletionSource<ConflictChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
-            dispatcher.Post(async () =>
-            {
-                try
-                {
-                    completion.TrySetResult(await dialogs.ResolveConflictAsync(conflict).ConfigureAwait(true));
-                }
-                catch (Exception ex)
-                {
-                    completion.TrySetException(ex);
-                }
-            });
-            return await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var choice = await inUse.ResolveAsync(path, replacedPath, canSkip: true,
+                request => AskAsync(() => dialogs.ResolveInUseAsync(request), cancellationToken).AsTask(), cancellationToken).ConfigureAwait(false);
+            if (choice is { } answer)
+                return answer;
         }
-        finally
-        {
-            _oneAtATime.Release();
-        }
+
+        return await ResolveErrorAsync(path, kind, message, canRetry: true, cancellationToken).ConfigureAwait(false);
     }
 
-    public async ValueTask<ErrorChoice> ResolveErrorAsync(string path, FileOperationErrorKind kind, string message, bool canRetry, CancellationToken cancellationToken)
+    private async ValueTask<T> AskAsync<T>(Func<Task<T>> ask, CancellationToken cancellationToken)
     {
         await _oneAtATime.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var completion = new TaskCompletionSource<ErrorChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             dispatcher.Post(async () =>
             {
                 try
                 {
-                    completion.TrySetResult(await dialogs.ResolveErrorAsync(path, kind, message, canRetry).ConfigureAwait(true));
+                    completion.TrySetResult(await ask().ConfigureAwait(true));
                 }
                 catch (Exception ex)
                 {

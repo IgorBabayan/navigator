@@ -305,8 +305,9 @@ public sealed partial class PaneViewModel
 
         try
         {
-            var renamed = _services.Operations.Rename(item.FullPath, newName.Trim());
-            SelectWhenAvailable(renamed);
+            var renamed = await RenameWhenFreeAsync(item.FullPath, () => _services.Operations.Rename(item.FullPath, newName.Trim())).ConfigureAwait(true);
+            if (renamed is not null)
+                SelectWhenAvailable(renamed);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -137,7 +137,7 @@ internal sealed class TransferExecutor(IVolumeLocator volumes)
                     SafeFileCopier.PrepareForReplace(target);
                 File.Move(source, target, replace);
                 return ValueTask.CompletedTask;
-            }).ConfigureAwait(false);
+            }, replace ? target : null).ConfigureAwait(false);
 
             context.ReportBytes(info.Length);
             context.CompleteItem();
@@ -145,7 +145,7 @@ internal sealed class TransferExecutor(IVolumeLocator volumes)
         }
 
         var copied = await context.RunWithRecoveryAsync(source, () =>
-            SafeFileCopier.CopyAsync(source, target, replace, flushToDisk: move && context.Options.FlushBeforeDeletingSource, context)).ConfigureAwait(false);
+            SafeFileCopier.CopyAsync(source, target, replace, flushToDisk: move && context.Options.FlushBeforeDeletingSource, context), replace ? target : null).ConfigureAwait(false);
 
         if (!copied)
         {
@@ -250,7 +250,7 @@ internal sealed class TransferExecutor(IVolumeLocator volumes)
         {
             allSucceeded = await context.RunWithRecoveryAsync(source, () =>
             {
-                Directory.Delete(source, recursive: false);
+                FolderRemoval.Delete(source);
                 return ValueTask.CompletedTask;
             }).ConfigureAwait(false);
         }
@@ -283,7 +283,7 @@ internal sealed class TransferExecutor(IVolumeLocator volumes)
             if (move)
                 DeleteLink(source, info.IsDirectory);
             return ValueTask.CompletedTask;
-        }).ConfigureAwait(false);
+        }, replace ? target : null).ConfigureAwait(false);
 
         context.CompleteItem();
         return ok;
@@ -305,7 +305,7 @@ internal sealed class TransferExecutor(IVolumeLocator volumes)
     internal static void DeleteLink(string path, bool isDirectoryLink)
     {
         if (isDirectoryLink)
-            Directory.Delete(path, recursive: false); // removes the link itself, never the target's content
+            FolderRemoval.Delete(path); // removes the link itself, never the target's content
         else
             File.Delete(path);
     }

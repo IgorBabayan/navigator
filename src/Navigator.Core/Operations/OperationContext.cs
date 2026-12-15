@@ -1,3 +1,5 @@
+using Navigator.Core.Monitoring;
+
 namespace Navigator.Core.Operations;
 
 /// <summary>
@@ -72,59 +74,81 @@ public sealed class OperationContext
 
     /// <summary>
     /// Runs <paramref name="step"/> and lets the user retry, skip or cancel on failure.
-    /// Returns false when the step was skipped.
+    /// Returns false when the step was skipped. When an open handle may be the cause, Navigator's own folder watches
+    /// below the item are released and the step is repeated once before the user is asked.
     /// </summary>
-    public async ValueTask<bool> RunWithRecoveryAsync(string path, Func<ValueTask> step)
+    /// <param name="replacedPath">The existing item the step replaces, if any.</param>
+    public async ValueTask<bool> RunWithRecoveryAsync(string path, Func<ValueTask> step, string? replacedPath = null)
     {
-        while (true)
+        var watchesChecked = false;
+        IDisposable? releasedWatches = null;
+        try
         {
-            CancellationToken.ThrowIfCancellationRequested();
-            Exception failure;
-            try
+            while (true)
             {
-                await step().ConfigureAwait(false);
-                return true;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (OperationStepException ex)
-            {
-                failure = ex;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-            {
-                failure = ex;
-            }
+                CancellationToken.ThrowIfCancellationRequested();
+                Exception failure;
+                try
+                {
+                    await step().ConfigureAwait(false);
+                    return true;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (OperationStepException ex)
+                {
+                    failure = ex;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+                {
+                    failure = ex;
+                }
 
-            var kind = failure is OperationStepException stepException ? stepException.Kind : IoErrorClassifier.Classify(failure);
-            var canRetry = IoErrorClassifier.IsRetryable(kind);
-            ErrorResolution resolution;
-            if (_errorForAll is { } remembered && (remembered != ErrorResolution.Retry || canRetry))
-            {
-                resolution = remembered;
-            }
-            else
-            {
-                var choice = await _operation.Interaction.ResolveErrorAsync(path, kind, failure.Message, canRetry, CancellationToken).ConfigureAwait(false);
-                resolution = choice.Resolution == ErrorResolution.Retry && !canRetry ? ErrorResolution.Skip : choice.Resolution;
-                if (choice.ApplyToAll && resolution != ErrorResolution.Retry)
-                    _errorForAll = resolution;
-            }
+                var kind = failure is OperationStepException stepException ? stepException.Kind : IoErrorClassifier.Classify(failure);
+                var canRetry = IoErrorClassifier.IsRetryable(kind);
+                var mayBeInUse = canRetry && IoErrorClassifier.MayBeInUse(kind);
+                if (mayBeInUse && !watchesChecked)
+                {
+                    watchesChecked = true;
+                    releasedWatches = FolderWatches.Suspend(path);
+                    if (releasedWatches is not null)
+                        continue;
+                }
 
-            switch (resolution)
-            {
-                case ErrorResolution.Retry:
-                    continue;
-                case ErrorResolution.Skip:
-                    SkippedCount++;
-                    _operation.AddError(new FileOperationError(path, kind, failure.Message, Skipped: true));
-                    return false;
-                default:
-                    _operation.AddError(new FileOperationError(path, kind, failure.Message, Skipped: false));
-                    throw new OperationCanceledException(CancellationToken);
+                ErrorResolution resolution;
+                if (_errorForAll is { } remembered && (remembered != ErrorResolution.Retry || canRetry))
+                {
+                    resolution = remembered;
+                }
+                else
+                {
+                    var choice = mayBeInUse
+                        ? await _operation.Interaction.ResolveInUseAsync(path, replacedPath, kind, failure.Message, CancellationToken).ConfigureAwait(false)
+                        : await _operation.Interaction.ResolveErrorAsync(path, kind, failure.Message, canRetry, CancellationToken).ConfigureAwait(false);
+                    resolution = choice.Resolution == ErrorResolution.Retry && !canRetry ? ErrorResolution.Skip : choice.Resolution;
+                    if (choice.ApplyToAll && resolution != ErrorResolution.Retry)
+                        _errorForAll = resolution;
+                }
+
+                switch (resolution)
+                {
+                    case ErrorResolution.Retry:
+                        continue;
+                    case ErrorResolution.Skip:
+                        SkippedCount++;
+                        _operation.AddError(new FileOperationError(path, kind, failure.Message, Skipped: true));
+                        return false;
+                    default:
+                        _operation.AddError(new FileOperationError(path, kind, failure.Message, Skipped: false));
+                        throw new OperationCanceledException(CancellationToken);
+                }
             }
+        }
+        finally
+        {
+            releasedWatches?.Dispose();
         }
     }
 

@@ -20,8 +20,9 @@ public static class PluginApi
     /// 1.4: search filters on <see cref="PluginSearchRequest"/> (kind, extensions, size, modified time) and its
     /// "name or contents" mode. Hosts re-check every filter on provider results, so a 1.3 provider stays correct.
     /// 1.5: native previews in the preview pane (<see cref="IPreviewProvider"/>, <see cref="IPluginContext.AddPreviewProvider"/>).
+    /// 1.6: an icon in front of item names (<see cref="ItemDecoration.NameIcon"/>), such as a cloud sync state.
     /// </summary>
-    public const int Minor = 5;
+    public const int Minor = 6;
 
     public static string Version => $"{Major}.{Minor}";
 

@@ -39,6 +39,7 @@ public sealed class DirectoryMonitor : IDisposable
     private readonly TimeSpan _quietPeriod;
     private readonly TimeSpan _maxDelay;
     private readonly Task _pump;
+    private readonly IDisposable _watch;
     private int _overflowed;
 
     public DirectoryMonitor(string directoryPath, Action<DirectoryChangeBatch> onBatch, TimeSpan? quietPeriod = null, TimeSpan? maxDelay = null)
@@ -75,6 +76,8 @@ public sealed class DirectoryMonitor : IDisposable
 
         _pump = Task.Run(PumpAsync);
         _watcher.EnableRaisingEvents = true;
+        // After a suspension the folder is either listed again (changes were missed) or reported as removed.
+        _watch = FolderWatches.Track(_watcher, () => _events.Writer.TryWrite(new RawEvent(ChangeKind.Deleted, null)));
     }
 
     public string DirectoryPath { get; }
@@ -184,6 +187,7 @@ public sealed class DirectoryMonitor : IDisposable
 
     public void Dispose()
     {
+        _watch.Dispose();
         _watcher.EnableRaisingEvents = false;
         _watcher.Dispose();
         _events.Writer.TryComplete();

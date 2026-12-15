@@ -1,5 +1,7 @@
+using System.Runtime.ExceptionServices;
 using CommunityToolkit.Mvvm.Input;
 using Navigator.Core.IO;
+using Navigator.Core.Operations;
 using Navigator.Presentation.Items;
 
 namespace Navigator.Presentation.Panes;
@@ -183,8 +185,9 @@ public sealed partial class PaneViewModel
         _freshlyCreated = null;
         try
         {
-            var renamed = fresh ? _services.Operations.RenameCreated(item.FullPath, name) : _services.Operations.Rename(item.FullPath, name);
-            if (selectRenamed)
+            var renamed = await RenameWhenFreeAsync(item.FullPath,
+                () => fresh ? _services.Operations.RenameCreated(item.FullPath, name) : _services.Operations.Rename(item.FullPath, name)).ConfigureAwait(true);
+            if (selectRenamed && renamed is not null)
                 SelectWhenAvailable(renamed);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -193,6 +196,32 @@ public sealed partial class PaneViewModel
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Renames an item; when a program has it open, the user can close that program and the rename is tried again.
+    /// Null when the user gave up. Any other failure is thrown as before.
+    /// </summary>
+    private async Task<string?> RenameWhenFreeAsync(string path, Func<string> rename)
+    {
+        while (true)
+        {
+            Exception failure;
+            try
+            {
+                return rename();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && IoErrorClassifier.MayBeInUse(IoErrorClassifier.Classify(ex)))
+            {
+                failure = ex;
+            }
+
+            var choice = await _services.InUse.ResolveAsync(path, null, canSkip: false, _services.Dialogs.ResolveInUseAsync, CancellationToken.None).ConfigureAwait(true);
+            if (choice is null)
+                ExceptionDispatchInfo.Throw(failure);
+            if (choice is not { Resolution: ErrorResolution.Retry })
+                return null;
+        }
     }
 
     /// <summary>The item <paramref name="delta"/> places after (or before) <paramref name="item"/> in display order.</summary>

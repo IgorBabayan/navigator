@@ -48,8 +48,12 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
             menu.Items.Add(row);
         }
 
+        // The sync client's sub-menu goes right above "Show more options", plugin entries above both, whichever comes first.
+        Control? cloudMenu = null;
+        if (model.CloudEntries is { } cloud)
+            AddLateEntries(menu, cloud, () => moreOptions, pictures, model.Lifetime, row => cloudMenu = row);
         if (model.LateEntries is { } late)
-            AddLateEntries(menu, late, moreOptions, pictures, model.Lifetime);
+            AddLateEntries(menu, late, () => cloudMenu ?? moreOptions, pictures, model.Lifetime);
 
         menu.Closed += (_, _) =>
         {
@@ -61,10 +65,10 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
     }
 
     /// <summary>
-    /// Plugin entries (Windows 11 app commands, Git…) join the open menu above "Show more options" as soon as they arrive;
+    /// Plugin entries (Windows 11 app commands, Git…) and the sync client's sub-menu join the open menu above "Show more options" as soon as they arrive;
     /// entries that are already there (cached) are placed before the menu is first drawn.
     /// </summary>
-    private async void AddLateEntries(ContextMenu menu, Task<IReadOnlyList<MenuEntry>> late, Control? anchor, List<Bitmap> pictures, CancellationToken lifetime)
+    private async void AddLateEntries(ContextMenu menu, Task<IReadOnlyList<MenuEntry>> late, Func<Control?> findAnchor, List<Bitmap> pictures, CancellationToken lifetime, Action<Control>? added = null)
     {
         IReadOnlyList<MenuEntry> entries;
         try
@@ -74,13 +78,14 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException)
         {
-            logger.LogDebug(ex, "Plugin menu entries were not added");
+            logger.LogDebug(ex, "Late menu entries were not added");
             return;
         }
 
         if (lifetime.IsCancellationRequested || entries.Count == 0)
             return;
 
+        var anchor = findAnchor();
         var index = anchor is null ? menu.Items.Count : menu.Items.IndexOf(anchor);
         if (index < 0)
             index = menu.Items.Count;
@@ -90,8 +95,10 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
         var rows = new List<Control>(entries.Count + 1);
         if (index > 0 && menu.Items[index - 1] is not Separator)
             rows.Add(new Separator());
+        var first = rows.Count;
         foreach (var entry in entries)
             rows.Add(Row(entry, pictures, lifetime));
+        added?.Invoke(rows[first]);
         if (index < menu.Items.Count && menu.Items[index] is not Separator)
             rows.Add(new Separator());
         foreach (var row in rows)

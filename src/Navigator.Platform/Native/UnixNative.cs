@@ -14,6 +14,16 @@ internal static partial class UnixNative
     [LibraryImport(MacLibc, EntryPoint = "getuid")]
     private static partial uint GetUidMac();
 
+    [LibraryImport(LinuxLibc, EntryPoint = "kill")]
+    private static partial int KillLinux(int processId, int signal);
+
+    /// <summary>SIGTERM: asks the process to exit (Linux).</summary>
+    public static bool Terminate(int processId)
+    {
+        const int SigTerm = 15;
+        return processId > 1 && KillLinux(processId, SigTerm) == 0;
+    }
+
     public static uint GetUserId()
     {
         if (OperatingSystem.IsLinux())

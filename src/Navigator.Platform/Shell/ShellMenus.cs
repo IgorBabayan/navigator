@@ -218,6 +218,8 @@ internal sealed unsafe partial class NativeShellMenu : IShellMenu
 
     public IReadOnlyList<ShellMenuItem> Items { get; private set; } = [];
 
+    public string? CloudClientName { get; private init; }
+
     /// <summary>Runs on the apartment thread. Null when the shell has no menu for these paths.</summary>
     public static NativeShellMenu? Build(ShellApartment apartment, IReadOnlyList<string> paths, ShellMenuRequest request)
     {
@@ -242,7 +244,7 @@ internal sealed unsafe partial class NativeShellMenu : IShellMenu
         }
 
         var directory = request.Background ? paths[0] : Path.GetDirectoryName(paths[0]);
-        var menu = new NativeShellMenu(apartment, handler, popup, directory, request.HiddenVerbs);
+        var menu = new NativeShellMenu(apartment, handler, popup, directory, request.HiddenVerbs) { CloudClientName = CloudClients.FindFor(paths[0]) };
         menu.Items = menu.Read(popup);
         return menu;
     }

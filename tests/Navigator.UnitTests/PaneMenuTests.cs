@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Navigator.Core.Archives;
 using Navigator.Core.IO;
 using Navigator.Core.Platform;
+using Navigator.Platform.Shell;
 using Navigator.Core.Settings;
 using Navigator.Presentation.Items;
 using Navigator.Presentation.Localization;
@@ -423,6 +424,8 @@ public sealed class PaneMenuTests
 
         public IReadOnlyList<ShellMenuItem> Items { get; } = items;
 
+        public string? CloudClientName { get; init; }
+
         public Task<IReadOnlyList<ShellMenuItem>> GetChildrenAsync(ShellMenuItem parent, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ShellMenuItem>>([new ShellMenuItem(100 + parent.Key, "child of " + parent.Label, null, false, true, false, false, null)]);
 
@@ -457,6 +460,68 @@ public sealed class PaneMenuTests
         Assert.IsNotNull(sendTo);
         var children = await bridge.ChildrenOfAsync(sendTo, CancellationToken.None);
         Assert.AreEqual("child of Send to", children.Single().Label);
+    }
+
+    private static ShellMenuItem[] OneDriveItems(string keep, string free) =>
+    [
+        Leaf(1, "Edit"), ShellMenuItem.Separator(2),
+        Leaf(3, keep), Leaf(4, free), Leaf(5, "Share") with { IsEnabled = false }, Leaf(6, "View sync problems"), ShellMenuItem.Separator(7),
+        Leaf(8, "Edit in Notepad"),
+    ];
+
+    [TestMethod]
+    [DataRow("Always keep on this device", "Free up space")]
+    [DataRow("Завжди зберігати на цьому пристрої", "Звільнити місце")]
+    public async Task Bridge_GivesTheSyncClientItsOwnMenu(string keep, string free)
+    {
+        var shell = new FakeShellMenu(OneDriveItems(keep, free)) { CloudClientName = "OneDrive" };
+        var bridge = new ShellMenuBridge(shell, () => 0, NullLogger.Instance);
+
+        var cloud = bridge.CloudMenu("Cloud storage");
+        Assert.IsNotNull(cloud);
+        Assert.AreEqual(("OneDrive", "CloudOneDrive"), (cloud.Label, cloud.Glyph));
+        CollectionAssert.AreEqual(new[] { keep, free, "Share", "View sync problems" }, cloud.Children!.Select(e => e.Label).ToArray());
+        CollectionAssert.AreEqual(new[] { "CloudDownloadOutline", "CloudOutline", null, null }, cloud.Children!.Select(e => e.Glyph).ToArray());
+        Assert.IsFalse(cloud.Children![2].IsEnabled);
+
+        // Nothing of it is left behind (or doubled separators) under "Show more options".
+        CollectionAssert.AreEqual(new[] { "Edit", "", "Edit in Notepad" }, bridge.Remainder().Select(e => e.Label).ToArray());
+
+        cloud.Children![1].Command!.Execute(null);
+        await Task.Yield();
+        CollectionAssert.AreEqual(new[] { 4 }, shell.Invoked);
+    }
+
+    [TestMethod]
+    public void Bridge_CloudMenu_FallsBackToAGeneralTitle()
+    {
+        var bridge = new ShellMenuBridge(new FakeShellMenu(OneDriveItems("Always keep on this device", "Free up space")), () => 0, NullLogger.Instance);
+        Assert.AreEqual("Cloud storage", bridge.CloudMenu("Cloud storage")?.Label);
+    }
+
+    [TestMethod]
+    public void Bridge_WithoutCloudCommands_HasNoCloudMenu_AndKeepsEverything()
+    {
+        var bridge = new ShellMenuBridge(new FakeShellMenu(Leaf(1, "Edit"), Leaf(2, "Share")) { CloudClientName = "OneDrive" }, () => 0, NullLogger.Instance);
+        Assert.IsNull(bridge.CloudMenu("Cloud storage"));
+        Assert.AreEqual(2, bridge.Remainder().Count);
+    }
+
+    [TestMethod]
+    [DataRow("OneDrive!S-1-5-21-1!Personal", "OneDrive")]
+    [DataRow("iCloudDrive!S-1-5-21-1!me", "iCloud Drive")]
+    [DataRow("Acme!S-1-5-21-1!me", "Acme")]
+    public void CloudClients_AreNamedFromTheirSyncRootId(string id, string expected)
+        => Assert.AreEqual(expected, CloudClients.NameOf(id));
+
+    [TestMethod]
+    public void CloudClients_DeepestSyncFolderWins_AndSimilarNamesDoNotMatch()
+    {
+        (string, string)[] folders = [(@"C:\Users\me\OneDrive", "OneDrive"), (@"C:\Users\me\OneDrive\Box\", "Box")];
+        Assert.AreEqual("OneDrive", CloudClients.Match(@"c:\users\me\onedrive\a.txt", folders));
+        Assert.AreEqual("OneDrive", CloudClients.Match(@"C:\Users\me\OneDrive", folders));
+        Assert.AreEqual("Box", CloudClients.Match(@"C:\Users\me\OneDrive\Box\b.txt", folders));
+        Assert.IsNull(CloudClients.Match(@"C:\Users\me\OneDrive2\a.txt", folders));
     }
 
     [TestMethod]

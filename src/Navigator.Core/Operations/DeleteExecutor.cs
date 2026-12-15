@@ -52,7 +52,7 @@ internal static class DeleteExecutor
             // Never force-delete a folder whose children could not all be removed.
             var removed = allDeleted && await context.RunWithRecoveryAsync(path, () =>
             {
-                Directory.Delete(path, recursive: false);
+                FolderRemoval.Delete(path);
                 return ValueTask.CompletedTask;
             }).ConfigureAwait(false);
 

@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using System.Security.Principal;
 using System.Text;
 using Navigator.Core.IO;
+using Navigator.Core.Operations;
 using Navigator.Core.Platform;
 
 namespace Navigator.Platform.Trash;
@@ -181,7 +182,7 @@ public sealed partial class WindowsRecycleBin : ITrashService, IDisposable
 
                 var result = SHFileOperationW(ref operation);
                 if (result != 0)
-                    throw new IOException($"The shell could not recycle '{path}' (error 0x{result:X}).");
+                    throw new IOException($"The shell could not recycle '{path}' (error 0x{result:X}).", IoErrorClassifier.ShellErrorToHResult(result));
                 if (operation.AnyOperationsAborted != 0)
                     throw new OperationCanceledException("Recycling was cancelled.");
             }

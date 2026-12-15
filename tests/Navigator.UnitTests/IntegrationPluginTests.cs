@@ -11,6 +11,7 @@ using Navigator.Plugin.WindowsSearch;
 using Navigator.Plugin.Wsl;
 using Navigator.Plugins;
 using Navigator.Presentation.Items;
+using Navigator.Presentation.Panes;
 using Navigator.Presentation.Plugins;
 using Navigator.Presentation.Settings;
 using Navigator.Tests;
@@ -54,6 +55,23 @@ public sealed class IntegrationPluginTests
 
         Assert.AreEqual(1, host.FolderDecorators.Count);
         Assert.AreEqual(2, changes);
+    }
+
+    [TestMethod]
+    public void DecorationHub_TellsOpenPanesWhenPluginsFinishLoading()
+    {
+        using var temp = new TempDirectory();
+        IPluginContext? captured = null;
+        using var host = new PluginHost(temp.Combine("plugins"), new HostServices(), [Built("acme", new CallbackPlugin(c => captured = c))]);
+        using var hub = new FolderDecorationHub(host);
+        var announced = 0;
+        hub.DecoratorsChanged += (_, _) => announced++;
+
+        captured!.AddMenuProvider(new ContributingPlugin().Menu); // nothing to decorate with: panes are left alone
+        Assert.AreEqual(0, announced);
+        captured.AddFolderDecorator(new FakeDecorator("cloudsync"));
+        Assert.AreEqual(1, announced);
+        Assert.AreEqual("cloudsync", hub.Decorators.Single().Id);
     }
 
     [TestMethod]
@@ -229,6 +247,22 @@ public sealed class IntegrationPluginTests
         Assert.AreNotEqual(a, c);
         Assert.AreEqual("Modified", a.CellText("git.status"));
         Assert.AreEqual(string.Empty, a.CellText("git.author"));
+        Assert.AreNotEqual(a, new PluginItemDecoration(a.Badge, a.Cells, new PluginNameIcon("CloseCircle")));
+    }
+
+    [TestMethod]
+    public void Decorations_KeepTheGitBadgeAndTheSyncIconOfOneItem()
+    {
+        var git = new Dictionary<string, ItemDecoration> { ["a.txt"] = new() { Badge = new PluginBadge("AlphaMBox") } };
+        var cloud = new Dictionary<string, ItemDecoration>
+        {
+            ["a.txt"] = new() { NameIcon = new PluginNameIcon("CloseCircle") },
+            ["b.txt"] = new() { NameIcon = new PluginNameIcon("CheckCircle"), Cells = new Dictionary<string, string> { ["status"] = "Always" } },
+        };
+        var combined = PaneViewModel.Combine([new FakeDecorator("git"), new FakeDecorator("cloudsync")], [git, cloud]);
+        Assert.AreEqual(("AlphaMBox", "CloseCircle"), (combined["a.txt"].Badge?.IconKey, combined["a.txt"].NameIcon?.IconKey));
+        Assert.IsNull(combined["b.txt"].Badge);
+        Assert.AreEqual(("CheckCircle", "Always"), (combined["b.txt"].NameIcon?.IconKey, combined["b.txt"].CellText("cloudsync.status")));
     }
 
     [TestMethod]
@@ -500,7 +534,7 @@ public sealed class IntegrationPluginTests
     }
 
     [TestMethod]
-    public async Task CloudSyncDecorator_ShowsStatusAndBadges()
+    public async Task CloudSyncDecorator_ShowsStatusAndIconsBeforeNames()
     {
         if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
         {
@@ -522,11 +556,114 @@ public sealed class IntegrationPluginTests
         await foreach (var step in decorator.DecorateAsync(request, CancellationToken.None))
             steps.Add(step);
         Assert.AreEqual("Available on this device", steps.Single().Items["a.txt"].Cells!["status"]);
-        Assert.AreEqual("CheckCircleOutline", steps.Single().Items["a.txt"].Badge?.IconKey);
+        Assert.AreEqual(new PluginNameIcon("CheckCircleOutline", "#16A34A", "Available on this device"), steps.Single().Items["a.txt"].NameIcon);
+        Assert.IsNull(steps.Single().Items["a.txt"].Badge); // the corner of the item's icon stays free for Git
 
         preferences.SetBool(CloudSyncPlugin.BadgesPreference, false);
         await foreach (var step in decorator.DecorateAsync(request, CancellationToken.None))
-            Assert.IsNull(step.Items["a.txt"].Badge);
+            Assert.IsNull(step.Items["a.txt"].NameIcon);
+    }
+
+    [TestMethod]
+    [DataRow(0u, null)]  // nothing known: the listing's own state stays
+    [DataRow(1u, "OnlineOnly")]
+    [DataRow(2u, "Local")]
+    [DataRow(3u, "AlwaysAvailable")]
+    [DataRow(4u, "SyncPending")]
+    [DataRow(5u, "SyncPending")]
+    [DataRow(6u, "Syncing")]
+    [DataRow(7u, "Error")]
+    [DataRow(8u, "Warning")]
+    [DataRow(9u, "Excluded")]
+    [DataRow(10u, "SyncPending")]
+    [DataRow(99u, null)]
+    public void ShellAvailabilityStatus_MapsToSyncStates(uint value, string? expected)
+        => Assert.AreEqual(expected, SyncStates.FromShellState(value)?.ToString());
+
+    [TestMethod]
+    public void EverySyncState_HasAnIconAndATextInEveryLanguage()
+    {
+        foreach (var language in new[] { "en", "uk" })
+        {
+            var text = new PluginStrings(typeof(CloudSyncPlugin).Assembly, () => language);
+            foreach (var state in Enum.GetValues<SyncState>().Where(s => s != SyncState.None))
+            {
+                Assert.IsNotNull(CloudSyncDecorator.IconOf(state), state.ToString());
+                Assert.AreNotEqual("CloudSync.State." + state, text["CloudSync.State." + state]);
+            }
+        }
+
+        Assert.AreEqual("CloseCircle", CloudSyncDecorator.IconOf(SyncState.Error)?.IconKey);
+        Assert.IsNull(CloudSyncDecorator.IconOf(SyncState.None));
+    }
+
+    [TestMethod]
+    [Timeout(30_000)]
+    public async Task CloudSyncDecorator_AddsWhatTheShellKnows_AndAsksAgainOnlyAboutUnsettledItems()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            Assert.Inconclusive("Linux: every listed item starts as a local copy.");
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        var shell = new FakeSyncStates(
+            new() { ["ok.txt"] = 2, ["broken.txt"] = 7, ["upload.txt"] = 6, ["unknown.txt"] = 0 },
+            new() { ["broken.txt"] = 7, ["upload.txt"] = 2 },
+            new() { ["broken.txt"] = 2 });
+        var decorator = new CloudSyncDecorator(new SyncRootLocator(), new PluginPreferences(() => temp.Combine("data")),
+            new PluginStrings(typeof(CloudSyncPlugin).Assembly, () => "en"), shell, recheckPause: 1);
+        var entries = new[] { "ok.txt", "broken.txt", "upload.txt", "unknown.txt" }.Select(n => Entry(temp.Path, n, false)).ToList();
+
+        var steps = new List<FolderDecoration>();
+        await foreach (var step in decorator.DecorateAsync(new FolderDecorationRequest(temp.Path, entries, new HashSet<string>(), FolderDecorationReason.Opened), CancellationToken.None))
+            steps.Add(step);
+
+        Assert.AreEqual(4, steps.Count); // the listing, then one step per change
+        Assert.AreEqual(4, steps[0].Items.Count);
+        CollectionAssert.AreEquivalent(new[] { "broken.txt", "upload.txt" }, steps[1].Items.Keys.ToList());
+        Assert.AreEqual(new PluginNameIcon("CloseCircle", "#DC2626", "Sync error"), steps[1].Items["broken.txt"].NameIcon);
+        Assert.AreEqual("Syncing", steps[1].Items["upload.txt"].Cells!["status"]);
+        CollectionAssert.AreEqual(new[] { "upload.txt" }, steps[2].Items.Keys.ToList()); // still broken: no update
+        Assert.AreEqual("CheckCircleOutline", steps[3].Items["broken.txt"].NameIcon?.IconKey);
+        CollectionAssert.AreEqual(new[] { 4, 2, 1 }, shell.Asked);
+    }
+
+    [TestMethod]
+    [Timeout(30_000)]
+    public async Task CloudSyncDecorator_StopsAskingWhenCancelled()
+    {
+        using var temp = new TempDirectory();
+        var shell = new FakeSyncStates(new Dictionary<string, uint> { ["broken.txt"] = 7 });
+        var decorator = new CloudSyncDecorator(new SyncRootLocator(), new PluginPreferences(() => temp.Combine("data")),
+            new PluginStrings(typeof(CloudSyncPlugin).Assembly, () => "en"), shell, recheckPause: 60_000);
+        using var run = new CancellationTokenSource();
+        var request = new FolderDecorationRequest(temp.Path, [Entry(temp.Path, "broken.txt", false)], new HashSet<string>(), FolderDecorationReason.Opened);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var step in decorator.DecorateAsync(request, run.Token))
+            {
+                if (step.Items["broken.txt"].NameIcon?.IconKey == "CloseCircle")
+                    await run.CancelAsync();
+            }
+        });
+        CollectionAssert.AreEqual(new[] { 1 }, shell.Asked);
+    }
+
+    /// <summary>Answers each read from the next round; the last round repeats.</summary>
+    private sealed class FakeSyncStates(params Dictionary<string, uint>[] rounds) : ISyncStateReader
+    {
+        public List<int> Asked { get; } = [];
+
+        public async IAsyncEnumerable<IReadOnlyList<(FileEntry Entry, uint State)>> ReadAsync(IReadOnlyList<FileEntry> entries, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            var round = rounds[Math.Min(Asked.Count, rounds.Length - 1)];
+            Asked.Add(entries.Count);
+            yield return [.. entries.Select(e => (e, round[e.Name]))];
+        }
     }
 
     // ── WSL ──────────────────────────────────────────────────

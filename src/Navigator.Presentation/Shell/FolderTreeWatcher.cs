@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using Navigator.Core.IO;
+using Navigator.Core.Monitoring;
 using Navigator.Core.Navigation;
 using Navigator.Presentation.Services;
 
@@ -21,7 +22,7 @@ public sealed class FolderTreeWatcher : IDisposable
     private readonly FolderTree _tree;
     private readonly IUiDispatcher _dispatcher;
     private readonly Func<string, bool> _canWatch;
-    private readonly Dictionary<string, FileSystemWatcher> _watchers = new(PathUtil.Comparer);
+    private readonly Dictionary<string, (FileSystemWatcher Watcher, IDisposable Tracking)> _watchers = new(PathUtil.Comparer);
     private readonly HashSet<string> _pending = new(PathUtil.Comparer);
     private readonly Lock _gate = new();
     private readonly Timer _flush;
@@ -54,8 +55,8 @@ public sealed class FolderTreeWatcher : IDisposable
         _disposed = true;
         _tree.Rows.CollectionChanged -= OnRowsChanged;
         _flush.Dispose();
-        foreach (var watcher in _watchers.Values)
-            watcher.Dispose();
+        foreach (var watch in _watchers.Values)
+            Release(watch);
         _watchers.Clear();
     }
 
@@ -103,7 +104,7 @@ public sealed class FolderTreeWatcher : IDisposable
         var wanted = _tree.ExpandedPaths().Take(MaxWatched).ToHashSet(PathUtil.Comparer);
         foreach (var path in _watchers.Keys.Where(p => !wanted.Contains(p)).ToList())
         {
-            _watchers[path].Dispose();
+            Release(_watchers[path]);
             _watchers.Remove(path);
         }
 
@@ -112,8 +113,14 @@ public sealed class FolderTreeWatcher : IDisposable
             if (_watchers.ContainsKey(path) || !_canWatch(path))
                 continue;
             if (Create(path) is { } watcher)
-                _watchers[path] = watcher;
+                _watchers[path] = (watcher, FolderWatches.Track(watcher, () => Notify(path)));
         }
+    }
+
+    private static void Release((FileSystemWatcher Watcher, IDisposable Tracking) watch)
+    {
+        watch.Tracking.Dispose();
+        watch.Watcher.Dispose();
     }
 
     private FileSystemWatcher? Create(string folder)
