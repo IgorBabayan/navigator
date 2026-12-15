@@ -250,7 +250,7 @@ internal sealed class TransferExecutor(IVolumeLocator volumes)
         {
             allSucceeded = await context.RunWithRecoveryAsync(source, () =>
             {
-                Directory.Delete(source, recursive: false);
+                FolderRemoval.Delete(source);
                 return ValueTask.CompletedTask;
             }).ConfigureAwait(false);
         }
@@ -305,7 +305,7 @@ internal sealed class TransferExecutor(IVolumeLocator volumes)
     internal static void DeleteLink(string path, bool isDirectoryLink)
     {
         if (isDirectoryLink)
-            Directory.Delete(path, recursive: false); // removes the link itself, never the target's content
+            FolderRemoval.Delete(path); // removes the link itself, never the target's content
         else
             File.Delete(path);
     }

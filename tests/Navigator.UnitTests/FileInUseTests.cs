@@ -52,6 +52,62 @@ public sealed class FileInUseTests
         Assert.AreEqual(FileOperationErrorKind.Unknown, IoErrorClassifier.ClassifyWindows(IoErrorClassifier.ShellErrorToHResult(0x7C)));
     }
 
+    /// <summary>Directory.Delete drops the error code of "access denied": the dialog said "Unexpected error" and named no program.</summary>
+    [TestMethod]
+    public void RefusedFolderRemoval_IsAccessDenied()
+    {
+        var refused = new IOException("Access to the path is denied.");
+        FolderRemoval.SupplyReason(refused);
+        Assert.AreEqual(FileOperationErrorKind.AccessDenied, IoErrorClassifier.ClassifyWindows(refused.HResult));
+
+        var inUse = new IOException("in use", unchecked((int)0x80070020));
+        FolderRemoval.SupplyReason(inUse);
+        Assert.AreEqual(FileOperationErrorKind.FileInUse, IoErrorClassifier.ClassifyWindows(inUse.HResult), "a known reason is kept");
+    }
+
+    [TestMethod]
+    public async Task ReadOnlyFolder_IsMovedToAnotherDrive_AndDeleted()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Inconclusive("Only Windows refuses to remove read-only folders.");
+        using var temp = new TempDirectory();
+        temp.CreateFile("Virtual Machines/desktop.ini", "[.ShellClassInfo]");
+        var folder = temp.Combine("Virtual Machines");
+        var destination = temp.CreateDirectory("other drive");
+        await using var queue = new FileOperationQueue();
+        var service = new FileOperationService(queue, new FolderTrash(temp.Combine(".trash")), new FakeVolumeLocator(sameVolume: false));
+
+        File.SetAttributes(folder, File.GetAttributes(folder) | FileAttributes.ReadOnly);
+        var move = service.Move([folder], destination, PolicyInteraction.SkipConflictsAndErrors);
+        await move.Completion;
+        Assert.AreEqual(FileOperationState.Completed, move.State);
+        Assert.IsFalse(Directory.Exists(folder));
+
+        var moved = Path.Combine(destination, "Virtual Machines");
+        Assert.IsTrue(File.Exists(Path.Combine(moved, "desktop.ini")));
+        File.SetAttributes(moved, File.GetAttributes(moved) | FileAttributes.ReadOnly);
+        var delete = service.Delete([moved], permanently: true, PolicyInteraction.SkipConflictsAndErrors);
+        await delete.Completion;
+        Assert.AreEqual(FileOperationState.Completed, delete.State);
+        Assert.IsFalse(Directory.Exists(moved));
+    }
+
+    [TestMethod]
+    public void FolderRemoval_RefusesAFolderWithContent_AndKeepsItsAttributes()
+    {
+        using var temp = new TempDirectory();
+        temp.CreateFile("full/a.txt");
+        var folder = temp.Combine("full");
+        if (OperatingSystem.IsWindows())
+            File.SetAttributes(folder, File.GetAttributes(folder) | FileAttributes.ReadOnly);
+        var before = File.GetAttributes(folder);
+
+        Assert.ThrowsExactly<IOException>(() => FolderRemoval.Delete(folder));
+        Assert.AreEqual(before, File.GetAttributes(folder));
+        if (OperatingSystem.IsWindows())
+            File.SetAttributes(folder, before & ~FileAttributes.ReadOnly);
+    }
+
     // Engine -----------------------------------------------------------------------------------------------------------
 
     [TestMethod]
