@@ -472,7 +472,7 @@ public sealed class PluginsViewModel : ObservableObject, IDisposable
             if (installed is not null && installed.Status != PluginStatus.Removed)
                 continue;
             if (!entry.SupportsCurrentPlatform)
-                continue; // e.g. WSL or the Windows Search index on Linux and macOS
+                continue; // e.g. WSL or the Windows Search index on Linux
             Available.Add(new PluginRowViewModel(entry.Id, entry.Name, entry.Description, entry.Author, entry.Version, entry.IconKey, isBuiltIn: false, isInstalled: false,
                 entry.IsCompatible ? string.Empty : _localizer["Plugins.StatusIncompatible"], !entry.IsCompatible)
             {

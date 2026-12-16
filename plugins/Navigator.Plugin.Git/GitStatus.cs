@@ -34,7 +34,7 @@ internal sealed record GitBranchInfo(string? Branch, string? Oid, string? Upstre
 /// </summary>
 internal sealed class GitRepoStatus
 {
-    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     public GitRepoStatus(GitBranchInfo branch, Dictionary<string, GitFileState> paths)
     {

@@ -78,7 +78,7 @@ public sealed class KeyBindingRowViewModel : ObservableObject
         _owner = owner;
         Name = name;
         Category = category;
-        DefaultGesturesText = owner.FormatGestures(CommandRegistry.NormalizedDefaults(command.Id, owner.IsMac));
+        DefaultGesturesText = owner.FormatGestures(CommandRegistry.NormalizedDefaults(command.Id));
         DefaultGesturesCaption = owner.FormatDefaultCaption(DefaultGesturesText);
         RebuildSearchText();
     }
@@ -355,8 +355,6 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
-    internal bool IsMac { get; } = OperatingSystem.IsMacOS();
-
     /// <summary>
     /// Set by the view: returns false for gestures the UI framework cannot parse (unknown key names).
     /// Without it only the structure of a gesture is validated.
@@ -441,8 +439,8 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool IsRecordingKeyBinding => _recordingRow is not null;
 
-    /// <summary>Mica/Acrylic are native on Windows 11 and macOS; elsewhere a tinted fallback is drawn.</summary>
-    public bool IsNativeBackdropSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || OperatingSystem.IsMacOS();
+    /// <summary>Mica/Acrylic are native on Windows 11; elsewhere a tinted fallback is drawn.</summary>
+    public bool IsNativeBackdropSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
 
     public bool IsProtectedSystemItemsSupported => OperatingSystem.IsWindows();
 
@@ -694,14 +692,14 @@ public sealed class SettingsViewModel : ObservableObject
     {
         if (OperatingSystem.IsWindows())
             return [Navigator.Core.Platform.QuickLookProvider.Automatic, Navigator.Core.Platform.QuickLookProvider.BuiltIn, Navigator.Core.Platform.QuickLookProvider.PowerToysPeek, Navigator.Core.Platform.QuickLookProvider.QuickLook, Navigator.Core.Platform.QuickLookProvider.Seer];
-        if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
+        if (OperatingSystem.IsLinux())
             return [Navigator.Core.Platform.QuickLookProvider.Automatic, Navigator.Core.Platform.QuickLookProvider.BuiltIn, Navigator.Core.Platform.QuickLookProvider.System];
         return [Navigator.Core.Platform.QuickLookProvider.Automatic, Navigator.Core.Platform.QuickLookProvider.BuiltIn];
     }
 
     internal static string QuickLookTextKey(Navigator.Core.Platform.QuickLookProvider provider)
         => provider == Navigator.Core.Platform.QuickLookProvider.System
-            ? OperatingSystem.IsMacOS() ? "QuickLook.SystemMac" : "QuickLook.SystemLinux"
+            ? "QuickLook.SystemLinux"
             : "QuickLook." + provider;
 
     public bool ShowCheckBoxes { get => S.FilesAndFolders.ShowCheckBoxes; set => Set("filesAndFolders", value, s => s.FilesAndFolders.ShowCheckBoxes, (s, v) => s.FilesAndFolders.ShowCheckBoxes = v); }
@@ -1122,7 +1120,7 @@ public sealed class SettingsViewModel : ObservableObject
     internal string FormatDefaultCaption(string defaults)
         => _localizer.Format("Settings.DefaultShortcut", defaults.Length > 0 ? defaults : _localizer["Settings.ShortcutNotAssigned"]);
 
-    internal IReadOnlyList<string> CurrentGestures(string id) => CommandRegistry.GesturesFor(id, S, IsMac);
+    internal IReadOnlyList<string> CurrentGestures(string id) => CommandRegistry.GesturesFor(id, S);
 
     internal bool IsKeyBindingModified(string id) => S.KeyBindings.ContainsKey(id);
 
@@ -1130,8 +1128,8 @@ public sealed class SettingsViewModel : ObservableObject
         => gestures.Count switch
         {
             0 => string.Empty,
-            1 => CommandRegistry.FormatForDisplay(CommandRegistry.ResolvePrimary(gestures[0], IsMac)),
-            _ => string.Join(", ", gestures.Select(g => CommandRegistry.FormatForDisplay(CommandRegistry.ResolvePrimary(g, IsMac)))),
+            1 => CommandRegistry.FormatForDisplay(CommandRegistry.ResolvePrimary(gestures[0])),
+            _ => string.Join(", ", gestures.Select(g => CommandRegistry.FormatForDisplay(CommandRegistry.ResolvePrimary(g)))),
         };
 
     /// <summary>
@@ -1160,10 +1158,10 @@ public sealed class SettingsViewModel : ObservableObject
 
     private string? NormalizeAndValidate(string text)
     {
-        var normalized = CommandRegistry.NormalizeGesture(text, IsMac);
+        var normalized = CommandRegistry.NormalizeGesture(text);
         if (normalized is null)
             return null;
-        if (GestureValidator is { } validator && !validator(CommandRegistry.ResolvePrimary(normalized, IsMac)))
+        if (GestureValidator is { } validator && !validator(CommandRegistry.ResolvePrimary(normalized)))
             return null;
         return normalized;
     }
@@ -1193,7 +1191,7 @@ public sealed class SettingsViewModel : ObservableObject
     internal void SaveKeyBinding(KeyBindingRowViewModel row, List<string>? gestures)
     {
         // Storing the defaults as an override would hide future default changes: treat it as a reset.
-        if (gestures is not null && gestures.SequenceEqual(CommandRegistry.NormalizedDefaults(row.Id, IsMac), StringComparer.OrdinalIgnoreCase))
+        if (gestures is not null && gestures.SequenceEqual(CommandRegistry.NormalizedDefaults(row.Id), StringComparer.OrdinalIgnoreCase))
             gestures = null;
         _settings.Update("keyBindings", s =>
         {
@@ -1208,7 +1206,7 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void UpdateKeyBindingConflicts()
     {
-        var conflicts = CommandRegistry.FindConflicts(S, IsMac);
+        var conflicts = CommandRegistry.FindConflicts(S);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var conflict in conflicts)
             ids.UnionWith(conflict.CommandIds);

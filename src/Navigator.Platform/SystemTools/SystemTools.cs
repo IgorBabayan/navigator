@@ -137,26 +137,3 @@ internal sealed class LinuxSystemTools : IDriveTools, IItemVerbs
 
     public Task<bool> PinToStartAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
-
-/// <summary>macOS: Disk Utility for formatting, CUPS (lp) for printing.</summary>
-[SupportedOSPlatform("macos")]
-internal sealed class MacSystemTools : IDriveTools, IItemVerbs
-{
-    public IReadOnlyList<DriveTool> GetTools(VolumeInfo volume)
-    {
-        ArgumentNullException.ThrowIfNull(volume);
-        return volume.Kind is VolumeKind.Removable or VolumeKind.Fixed && volume.RootPath != "/" ? [DriveTool.Format] : [];
-    }
-
-    public Task<bool> RunAsync(VolumeInfo volume, DriveTool tool, nint ownerWindow, CancellationToken cancellationToken = default)
-        => Task.FromResult(tool == DriveTool.Format && ProcessRunner.Start("/usr/bin/open", ["-a", "Disk Utility"]));
-
-    public bool CanPrint(string path) => DriveToolRules.IsPrintableByCups(path);
-
-    public async Task<bool> PrintAsync(string path, CancellationToken cancellationToken = default)
-        => await ProcessRunner.RunCapturingAsync("/usr/bin/lp", ["--", path], TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false) is { ExitCode: 0 };
-
-    public bool CanPinToStart(string path, bool isDirectory) => false;
-
-    public Task<bool> PinToStartAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(false);
-}

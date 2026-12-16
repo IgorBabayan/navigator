@@ -133,6 +133,8 @@
   <Thickness x:Key="Space.Toolbar">8,4,8,4</Thickness>
   <Thickness x:Key="Space.Row">12,0,12,0</Thickness>
   <Thickness x:Key="Space.SidebarItem">12,0,8,0</Thickness>
+  <!-- Around the 18 px icon of a sidebar entry: lines it up with the drives, whose 16 px icon follows an 18 px arrow -->
+  <Thickness x:Key="Space.SidebarIcon">21,0,7,0</Thickness>
 
   <!-- Corner radii -->
   <CornerRadius x:Key="Radius.Control">4</CornerRadius>

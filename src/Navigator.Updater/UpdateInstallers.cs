@@ -31,7 +31,6 @@ public static class UpdateInstallerFactory
         InstallationKind.WindowsPortable => new DirectorySwapUpdate(kind, baseDirectory.TrimEnd('\\', '/'), "Navigator.exe"),
         InstallationKind.LinuxPortable => new DirectorySwapUpdate(kind, baseDirectory.TrimEnd('/'), "Navigator"),
         InstallationKind.LinuxAppImage => new AppImageUpdate(),
-        InstallationKind.MacAppBundle => new MacBundleUpdate(InstallationDetector.GetMacBundle(baseDirectory)!),
         _ => null,
     };
 
@@ -40,7 +39,6 @@ public static class UpdateInstallerFactory
     {
         var target = kind switch
         {
-            InstallationKind.MacAppBundle => InstallationDetector.GetMacBundle(baseDirectory),
             InstallationKind.LinuxAppImage => Environment.GetEnvironmentVariable("APPIMAGE"),
             _ => baseDirectory.TrimEnd('\\', '/'),
         };
@@ -269,62 +267,6 @@ internal sealed class AppImageUpdate : IUpdateInstaller
         }
 
         UpdateScript.RunShellAfterExit(RelaunchScript, target);
-    }
-}
-
-/// <summary>macOS: extract the .app with ditto (keeps symlinks, permissions, signatures), check the signature, swap after exit.</summary>
-internal sealed class MacBundleUpdate(string bundle) : IUpdateInstaller
-{
-    private const string SwapScript = """
-        trap '' HUP
-        PID="$1"; APP="$2"; STAGED="$3"
-        while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done
-        rm -rf "$APP.old"
-        if mv "$APP" "$APP.old"; then
-            if ! mv "$STAGED" "$APP"; then rm -rf "$APP"; mv "$APP.old" "$APP"; fi
-        fi
-        open "$APP"
-        """;
-
-    private string? _staged;
-
-    public InstallationKind Kind => InstallationKind.MacAppBundle;
-
-    public async Task PrepareAsync(string package, CancellationToken cancellationToken)
-    {
-        await PackageChecks.RequireMagicAsync(package, "PK"u8.ToArray(), cancellationToken).ConfigureAwait(false);
-        var stagingRoot = bundle + ".update-staging";
-        if (Directory.Exists(stagingRoot))
-            Directory.Delete(stagingRoot, recursive: true);
-        Directory.CreateDirectory(stagingRoot);
-
-        if (!await RunAsync("/usr/bin/ditto", ["-x", "-k", package, stagingRoot], cancellationToken).ConfigureAwait(false))
-            throw new InvalidDataException("The update archive could not be extracted.");
-
-        var staged = Directory.GetDirectories(stagingRoot, "*.app").SingleOrDefault()
-                     ?? throw new InvalidDataException("The update archive does not contain an application bundle.");
-
-        // A Developer ID signed installation only accepts an update that passes strict signature verification.
-        if (await RunAsync("/usr/bin/codesign", ["--verify", "--strict", bundle], cancellationToken).ConfigureAwait(false)
-            && !await RunAsync("/usr/bin/codesign", ["--verify", "--deep", "--strict", staged], cancellationToken).ConfigureAwait(false))
-            throw new InvalidDataException("The update's code signature is not valid. The update was rejected.");
-
-        _staged = staged;
-    }
-
-    public void StartAndExit()
-        => UpdateScript.RunShellAfterExit(SwapScript, bundle, _staged ?? throw new InvalidOperationException("Prepare first."));
-
-    private static async Task<bool> RunAsync(string program, string[] arguments, CancellationToken cancellationToken)
-    {
-        var info = new ProcessStartInfo(program) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
-        foreach (var argument in arguments)
-            info.ArgumentList.Add(argument);
-        using var process = Process.Start(info);
-        if (process is null)
-            return false;
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        return process.ExitCode == 0;
     }
 }
 

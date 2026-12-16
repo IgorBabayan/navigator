@@ -99,7 +99,7 @@ internal static class CompositionRoot
             provider.GetRequiredService<Localizer>(),
             provider.GetRequiredService<ILogger<ApplicationMenuViewModel>>()));
         // Refresh tokens of cloud plugins: DPAPI files (Windows, machine-local next to the plugins folder, which the plugin
-        // host keeps clean), Keychain (macOS), Secret Service (Linux).
+        // host keeps clean), Secret Service (Linux).
         services.AddSingleton(_ => PlatformServices.CreateSecretStore(Path.Combine(Path.GetDirectoryName(directories.PluginDirectory)!, "Secrets")));
 
         // Engines

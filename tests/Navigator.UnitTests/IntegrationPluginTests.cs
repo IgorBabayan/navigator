@@ -102,8 +102,19 @@ public sealed class IntegrationPluginTests
 
         Assert.ThrowsExactly<InvalidDataException>(() => PluginManifest.Parse("""{"id":"x1","name":"X","version":"1.0.0","apiVersion":"1.3","assembly":"A.dll","entryType":"A.B","platforms":["amiga"]}"""u8));
         Assert.IsTrue(PluginManifest.SupportsPlatform(null, "linux"));
-        Assert.IsTrue(PluginManifest.SupportsPlatform([], "macos"));
-        Assert.IsFalse(PluginManifest.SupportsPlatform(["windows", "linux"], "macos"));
+        Assert.IsTrue(PluginManifest.SupportsPlatform([], "windows"));
+        Assert.IsFalse(PluginManifest.SupportsPlatform(["windows"], "linux"));
+    }
+
+    [TestMethod]
+    public void PluginPlatforms_StillReadManifestsThatListMacOs()
+    {
+        static PluginManifest Parse(string platforms) => PluginManifest.Parse(System.Text.Encoding.UTF8.GetBytes(
+            $$"""{"id":"x1","name":"X","version":"1.0.0","apiVersion":"1.3","assembly":"A.dll","entryType":"A.B","platforms":[{{platforms}}]}"""));
+
+        Assert.IsTrue(Parse("\"windows\",\"linux\",\"macos\"").SupportsCurrentPlatform);
+        Assert.IsFalse(Parse("\"macos\"").SupportsCurrentPlatform, "a macOS-only plugin is never offered");
+        Assert.IsTrue(PluginManifest.CurrentPlatform is "windows" or "linux");
     }
 
     [TestMethod]
@@ -491,23 +502,9 @@ public sealed class IntegrationPluginTests
         => Assert.AreEqual(expected, SyncStates.FromWindowsAttributes(attributes).ToString());
 
     [TestMethod]
-    [DataRow("OneDrive-Personal", "OneDrive", "OneDrive - Personal")]
-    [DataRow("OneDrive-Contoso", "OneDrive", "OneDrive - Contoso")]
-    [DataRow("Dropbox", "Dropbox", "Dropbox")]
-    [DataRow("GoogleDrive-me@example.com", "GoogleDrive", "Google Drive - me@example.com")]
-    [DataRow("Box-Box", "Box", "Box")]
-    [DataRow("Acme-Sync", "Other", "Acme - Sync")]
-    public void CloudStorageFolders_AreNamedLikeFinderNamesThem(string folder, string provider, string name)
-    {
-        var (actualProvider, actualName) = SyncRootLocator.DescribeCloudStorageFolder(folder);
-        Assert.AreEqual(provider, actualProvider.ToString());
-        Assert.AreEqual(name, actualName);
-    }
-
-    [TestMethod]
     public void SyncRoots_FromDropboxOneDriveAndNextcloudConfigurations()
     {
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsWindows())
         {
             Assert.Inconclusive("Covers the Linux clients.");
             return;
@@ -536,7 +533,7 @@ public sealed class IntegrationPluginTests
     [TestMethod]
     public async Task CloudSyncDecorator_ShowsStatusAndIconsBeforeNames()
     {
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsWindows())
         {
             Assert.Inconclusive("Linux: every item of a sync folder is a local copy.");
             return;
@@ -601,7 +598,7 @@ public sealed class IntegrationPluginTests
     [Timeout(30_000)]
     public async Task CloudSyncDecorator_AddsWhatTheShellKnows_AndAsksAgainOnlyAboutUnsettledItems()
     {
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsWindows())
         {
             Assert.Inconclusive("Linux: every listed item starts as a local copy.");
             return;

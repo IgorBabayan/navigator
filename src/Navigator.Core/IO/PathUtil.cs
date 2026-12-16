@@ -16,8 +16,8 @@ public static class PathUtil
     ];
 
     /// <summary>
-    /// Default comparison for paths on the current OS. Windows (NTFS) and macOS (APFS default)
-    /// are case-insensitive; Linux file systems are case-sensitive.
+    /// Default comparison for paths on the current OS. Windows (NTFS) is case-insensitive;
+    /// Linux file systems are case-sensitive.
     /// </summary>
     public static StringComparison Comparison { get; } =
         OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -92,7 +92,7 @@ public static class PathUtil
 
     public static bool IsSeparator(char c) => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
 
-    /// <summary>Compares two normalized paths using the platform rules (NFC-normalized on macOS).</summary>
+    /// <summary>Compares two normalized paths using the platform rules.</summary>
     public static bool AreEqual(string? a, string? b)
     {
         if (ReferenceEquals(a, b))
@@ -102,13 +102,7 @@ public static class PathUtil
 
         a = TrimTrailingSeparator(a);
         b = TrimTrailingSeparator(b);
-        if (string.Equals(a, b, Comparison))
-            return true;
-
-        // macOS stores names in NFD on HFS+ and preserves the given form on APFS:
-        // equal-looking names may differ only in normalization form.
-        return OperatingSystem.IsMacOS()
-               && string.Equals(a.Normalize(NormalizationForm.FormC), b.Normalize(NormalizationForm.FormC), Comparison);
+        return string.Equals(a, b, Comparison);
     }
 
     /// <summary>True when <paramref name="candidate"/> equals <paramref name="parent"/> or lies below it.</summary>

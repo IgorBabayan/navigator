@@ -78,7 +78,7 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
-            KeyGesture.Parse(gesture.Replace("Cmd", "Meta", StringComparison.Ordinal));
+            KeyGesture.Parse(gesture);
             return true;
         }
         catch (ArgumentException)
@@ -104,9 +104,8 @@ public sealed partial class SettingsWindow : Window
             return;
         }
 
-        // Ctrl/Cmd+F on the shortcuts page jumps to its search box.
-        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (e.Key == Key.F && e.KeyModifiers == primary && vm.SelectedPage.Id == "keyboard")
+        // Ctrl+F on the shortcuts page jumps to its search box.
+        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control && vm.SelectedPage.Id == "keyboard")
         {
             KeyBindingSearch.Focus();
             KeyBindingSearch.SelectAll();
@@ -127,20 +126,17 @@ public sealed partial class SettingsWindow : Window
         => key is Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt
             or Key.LWin or Key.RWin or Key.ImeProcessed or Key.DeadCharProcessed;
 
-    /// <summary>Builds "Primary+Shift+T"-style text; the platform's main modifier is stored as "Primary".</summary>
+    /// <summary>Builds "Primary+Shift+T"-style text; Ctrl is stored as "Primary".</summary>
     private static string ToGestureText(Key key, KeyModifiers modifiers)
     {
-        var isMac = OperatingSystem.IsMacOS();
         var builder = new System.Text.StringBuilder(32);
-        if (modifiers.HasFlag(isMac ? KeyModifiers.Meta : KeyModifiers.Control))
+        if (modifiers.HasFlag(KeyModifiers.Control))
             builder.Append("Primary+");
-        if (isMac && modifiers.HasFlag(KeyModifiers.Control))
-            builder.Append("Ctrl+");
         if (modifiers.HasFlag(KeyModifiers.Shift))
             builder.Append("Shift+");
         if (modifiers.HasFlag(KeyModifiers.Alt))
             builder.Append("Alt+");
-        if (!isMac && modifiers.HasFlag(KeyModifiers.Meta))
+        if (modifiers.HasFlag(KeyModifiers.Meta))
             builder.Append("Meta+");
         return builder.Append(key.ToString()).ToString();
     }

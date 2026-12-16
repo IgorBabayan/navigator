@@ -5,11 +5,10 @@ namespace Navigator.Core.Platform;
 /// <list type="bullet">
 /// <item>Windows: %APPDATA%\Navigator (settings), %LOCALAPPDATA%\Navigator\Cache and \Logs</item>
 /// <item>Linux: $XDG_CONFIG_HOME/navigator, $XDG_CACHE_HOME/navigator, $XDG_STATE_HOME/navigator/logs</item>
-/// <item>macOS: ~/Library/Application Support/Navigator, ~/Library/Caches/Navigator, ~/Library/Logs/Navigator</item>
 /// </list>
 /// Setting NAVIGATOR_DATA_DIR redirects everything below one folder (portable mode, tests).
 /// Installed plugins live in a machine-local data folder (never the roaming profile): %LOCALAPPDATA%\Navigator\Plugins,
-/// $XDG_DATA_HOME/navigator/plugins, ~/Library/Application Support/Navigator/Plugins.
+/// $XDG_DATA_HOME/navigator/plugins.
 /// </summary>
 public sealed record AppDirectories(string ConfigDirectory, string CacheDirectory, string LogDirectory)
 {
@@ -56,18 +55,6 @@ public sealed record AppDirectories(string ConfigDirectory, string CacheDirector
                 };
             }
 
-            case OperatingSystemKind.MacOS:
-            {
-                var library = Path.Combine(home, "Library");
-                return new AppDirectories(
-                    Path.Combine(library, "Application Support", "Navigator"),
-                    Path.Combine(library, "Caches", "Navigator"),
-                    Path.Combine(library, "Logs", "Navigator"))
-                {
-                    PluginDirectory = Path.Combine(library, "Application Support", "Navigator", "Plugins"),
-                };
-            }
-
             default:
             {
                 var config = Absolute(env("XDG_CONFIG_HOME")) ?? Path.Combine(home, ".config");
@@ -90,7 +77,6 @@ public sealed record AppDirectories(string ConfigDirectory, string CacheDirector
 
     public static OperatingSystemKind CurrentOs()
         => OperatingSystem.IsWindows() ? OperatingSystemKind.Windows
-            : OperatingSystem.IsMacOS() ? OperatingSystemKind.MacOS
             : OperatingSystem.IsLinux() ? OperatingSystemKind.Linux
             : OperatingSystemKind.Other;
 

@@ -347,9 +347,6 @@ public sealed class FormattingTests
         Assert.AreEqual(Path.Combine("/cfg", "navigator"), xdg.ConfigDirectory);
         Assert.AreEqual(Path.Combine("/home/u", ".cache", "navigator"), xdg.CacheDirectory, "relative XDG paths must be ignored");
 
-        var mac = AppDirectories.Resolve(NoEnv, OperatingSystemKind.MacOS, "/Users/u");
-        Assert.AreEqual(Path.Combine("/Users/u", "Library", "Application Support", "Navigator"), mac.ConfigDirectory);
-
         var portable = AppDirectories.Resolve(k => k == AppDirectories.OverrideVariable ? "/p" : null, OperatingSystemKind.Windows, "C:/Users/u");
         Assert.AreEqual(Path.Combine("/p", "config"), portable.ConfigDirectory);
     }

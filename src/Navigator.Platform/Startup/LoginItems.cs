@@ -211,37 +211,6 @@ internal sealed class XdgLoginItem : ILoginItemService
     public void Unregister() => LoginItemFile.Delete(_path);
 }
 
-/// <summary>macOS: a per-user LaunchAgent that launchd starts at login (no Login Items permission prompt).</summary>
-[SupportedOSPlatform("macos")]
-internal sealed class MacLoginItem : ILoginItemService
-{
-    private const string Label = "io.github.igorbabayan.navigator.shortcut";
-    private readonly string _path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "LaunchAgents", Label + ".plist");
-
-    public bool IsSupported => true;
-
-    public bool Register(string executable, IReadOnlyList<string> arguments)
-    {
-        ArgumentNullException.ThrowIfNull(arguments);
-        var builder = new StringBuilder()
-            .Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-            .Append("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n")
-            .Append("<plist version=\"1.0\">\n<dict>\n")
-            .Append("  <key>Label</key><string>").Append(Label).Append("</string>\n")
-            .Append("  <key>ProgramArguments</key>\n  <array>\n");
-        foreach (var part in new[] { executable }.Concat(arguments))
-            builder.Append("    <string>").Append(SecurityElement.Escape(part)).Append("</string>\n");
-        builder.Append("  </array>\n")
-            .Append("  <key>RunAtLoad</key><true/>\n")
-            .Append("  <key>ProcessType</key><string>Interactive</string>\n")
-            .Append("  <key>LimitLoadToSessionType</key><string>Aqua</string>\n")
-            .Append("</dict>\n</plist>\n");
-        return LoginItemFile.Write(_path, builder.ToString());
-    }
-
-    public void Unregister() => LoginItemFile.Delete(_path);
-}
-
 internal sealed class UnsupportedLoginItem : ILoginItemService
 {
     public bool IsSupported => false;

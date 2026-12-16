@@ -96,7 +96,7 @@ public sealed class FolderDecorationsChangedEventArgs(string? folderPath) : Even
         ArgumentNullException.ThrowIfNull(path);
         if (FolderPath is null)
             return true;
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var root = FolderPath.TrimEnd('/', '\\');
         return path.StartsWith(root, comparison) && (path.Length == root.Length || path[root.Length] is '/' or '\\');
     }

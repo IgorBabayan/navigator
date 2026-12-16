@@ -6,7 +6,7 @@ namespace Navigator.Core.Platform;
 /// <summary>What the space bar opens (Settings → Files and folders → Quick Look).</summary>
 public enum QuickLookProvider
 {
-    /// <summary>A running external previewer if there is one (QuickLook, Seer, PowerToys Peek; Quick Look on macOS), else Navigator's own.</summary>
+    /// <summary>A running external previewer if there is one (QuickLook, Seer, PowerToys Peek), else Navigator's own.</summary>
     Automatic,
 
     /// <summary>Navigator's own preview window.</summary>
@@ -21,7 +21,7 @@ public enum QuickLookProvider
     /// <summary>Seer (Windows).</summary>
     Seer,
 
-    /// <summary>The operating system's previewer: Quick Look on macOS, GNOME Sushi on Linux.</summary>
+    /// <summary>The desktop's previewer: GNOME Sushi on Linux.</summary>
     System,
 }
 
@@ -49,7 +49,7 @@ public sealed record ThumbnailImage(int Width, int Height, byte[] Data, bool IsE
 
 /// <summary>
 /// Thumbnails of files the UI toolkit cannot decode itself: videos, PDFs, Office documents… (the Windows shell's
-/// thumbnail handlers, macOS Quick Look, poppler/ffmpeg on Linux). Implementations bound their own concurrency, so
+/// thumbnail handlers, poppler/ffmpeg on Linux). Implementations bound their own concurrency, so
 /// callers may request freely; results should be cached by the caller.
 /// </summary>
 public interface IPlatformThumbnailer
@@ -105,19 +105,15 @@ public enum SignatureSource
 
     /// <summary>A Windows security catalog that lists the file's hash (most system files).</summary>
     Catalog,
-
-    /// <summary>An Apple code signature.</summary>
-    CodeSign,
 }
 
 public sealed record SignatureVerification(
     SignatureStatus Status,
     SignatureSource Source,
     EmbeddedSignature? Signature,
-    string? CatalogPath = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Details = null);
+    string? CatalogPath = null);
 
-/// <summary>Digital signatures of programs: WinVerifyTrust on Windows, codesign on macOS, decoding only elsewhere.</summary>
+/// <summary>Digital signatures of programs: WinVerifyTrust on Windows, decoding only elsewhere.</summary>
 public interface ISignatureVerifier
 {
     /// <summary>
@@ -159,7 +155,7 @@ public sealed record AccessRuleInfo(string Identity, bool IsDeny, AccessRights R
 
 /// <summary>
 /// Ownership and permissions of an item: the Windows ACL, or the Unix mode plus any extended ACL entries
-/// (getfacl on Linux, "ls -le" on macOS).
+/// (getfacl on Linux).
 /// </summary>
 public sealed record SecurityInfo(
     string? Owner,
@@ -198,7 +194,7 @@ public interface IAppCompatibilityStore
 
 /// <summary>
 /// Custom folder icons as the platform's own file manager shows them: desktop.ini on Windows, GIO metadata (GNOME and
-/// GTK file managers) or .directory (KDE) on Linux, NSWorkspace on macOS.
+/// GTK file managers) or .directory (KDE) on Linux.
 /// </summary>
 public interface IFolderIconService
 {

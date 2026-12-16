@@ -39,16 +39,17 @@ public sealed partial class PluginManifest
     public string? Homepage { get; set; }
 
     /// <summary>
-    /// Operating systems the plugin runs on ("windows", "linux", "macos"); null or empty for every one (plugin API 1.3).
+    /// Operating systems the plugin runs on ("windows", "linux"); null or empty for every one (plugin API 1.3).
     /// The host refuses to install or load a plugin elsewhere, and the shop does not offer it.
+    /// "macos" (plugin API 1.3 allowed it) still parses, so a package that also lists it keeps working here.
     /// </summary>
     public List<string>? Platforms { get; set; }
 
     [JsonIgnore]
     public bool SupportsCurrentPlatform => SupportsPlatform(Platforms, CurrentPlatform);
 
-    /// <summary>"windows", "linux" or "macos" (the values of <see cref="Platforms"/>).</summary>
-    public static string CurrentPlatform => OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
+    /// <summary>"windows" or "linux" (the values of <see cref="Platforms"/>).</summary>
+    public static string CurrentPlatform => OperatingSystem.IsWindows() ? "windows" : "linux";
 
     public static bool SupportsPlatform(IReadOnlyCollection<string>? platforms, string platform)
         => platforms is null || platforms.Count == 0 || platforms.Contains(platform, StringComparer.OrdinalIgnoreCase);

@@ -32,7 +32,7 @@ public sealed class SidebarCommandViewModel(string title, string iconKey, bool i
 /// <summary>Ids of entry actions the sidebar also shows outside the context menu.</summary>
 public static class SidebarCommandIds
 {
-    /// <summary>"Eject": a drive row also shows it as a button at its end (as Finder does for removable media).</summary>
+    /// <summary>"Eject": a drive row also shows it as a button at its end.</summary>
     public const string Eject = "eject";
 }
 

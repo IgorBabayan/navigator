@@ -1,8 +1,8 @@
 namespace Navigator.Platform.Hotkeys;
 
 /// <summary>
-/// Maps the Avalonia key names stored by the shortcut editor to native key codes: Windows virtual keys, X11 keysyms and
-/// macOS virtual key codes (ANSI positions). Returns 0 for keys a global shortcut cannot use.
+/// Maps the Avalonia key names stored by the shortcut editor to native key codes: Windows virtual keys and X11
+/// keysyms. Returns 0 for keys a global shortcut cannot use.
 /// </summary>
 internal static class HotkeyKeyCodes
 {
@@ -89,67 +89,6 @@ internal static class HotkeyKeyCodes
             "OemCloseBrackets" => 0x5D,
             "OemQuotes" => 0x27,
             _ => 0,
-        };
-    }
-
-    // kVK_* constants from HIToolbox/Events.h (ANSI key positions). 0 is kVK_ANSI_A, so "not found" is uint.MaxValue.
-    public const uint MacNoKey = uint.MaxValue;
-
-    private static readonly byte[] MacLetters =
-    [
-        0x00, 0x0B, 0x08, 0x02, 0x0E, 0x03, 0x05, 0x04, 0x22, 0x26, 0x28, 0x25, 0x2E, // A..M
-        0x2D, 0x1F, 0x23, 0x0C, 0x0F, 0x01, 0x11, 0x20, 0x09, 0x0D, 0x07, 0x10, 0x06, // N..Z
-    ];
-
-    private static readonly byte[] MacDigits = [0x1D, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19];
-
-    private static readonly byte[] MacKeypad = [0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5B, 0x5C];
-
-    private static readonly byte[] MacFunction =
-    [
-        0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F, // F1..F12
-        0x69, 0x6B, 0x71, 0x6A, 0x40, 0x4F, 0x50, 0x5A, // F13..F20
-    ];
-
-    public static uint MacKeyCode(string key)
-    {
-        if (TryLetter(key, out var letter))
-            return MacLetters[letter - 'A'];
-        if (TryDigit(key, out var digit))
-            return MacDigits[digit];
-        if (TryNumbered(key, "NumPad", 0, 9, out var pad))
-            return MacKeypad[pad];
-        if (TryNumbered(key, "F", 1, 20, out var function))
-            return MacFunction[function - 1];
-        return key switch
-        {
-            "Space" => 0x31,
-            "Enter" or "Return" => 0x24,
-            "Escape" => 0x35,
-            "Tab" => 0x30,
-            "Back" => 0x33,
-            "Delete" => 0x75,
-            "Insert" => 0x72,
-            "Home" => 0x73,
-            "End" => 0x77,
-            "PageUp" or "Prior" => 0x74,
-            "PageDown" or "Next" => 0x79,
-            "Left" => 0x7B,
-            "Right" => 0x7C,
-            "Down" => 0x7D,
-            "Up" => 0x7E,
-            "OemSemicolon" => 0x29,
-            "OemPlus" => 0x18,
-            "OemComma" => 0x2B,
-            "OemMinus" => 0x1B,
-            "OemPeriod" => 0x2F,
-            "OemQuestion" => 0x2C,
-            "OemTilde" => 0x32,
-            "OemOpenBrackets" => 0x21,
-            "OemBackslash" or "OemPipe" => 0x2A,
-            "OemCloseBrackets" => 0x1E,
-            "OemQuotes" => 0x27,
-            _ => MacNoKey,
         };
     }
 

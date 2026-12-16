@@ -219,7 +219,7 @@ public sealed partial class PaneViewModel
     }
 
     /// <summary>
-    /// "Open with": the applications registered for the type (SHAssocEnumHandlers on Windows, LaunchServices on macOS,
+    /// "Open with": the applications registered for the type (SHAssocEnumHandlers on Windows,
     /// desktop entries on Linux), the default one first, followed by the shell's own entries where it has them
     /// ("Search the Microsoft Store", "Choose another app"). The application list is asked for at once, in parallel
     /// with the shell menu, because Explorer's "Open with" sub-menu often only holds the chooser when it is hosted
@@ -313,12 +313,12 @@ public sealed partial class PaneViewModel
         return new ShellMenuBridge(list, () => _ownerWindow?.Invoke() ?? 0, _logger).Everything();
     }
 
-    /// <summary>The application's own icon: its bundle on macOS, its program file on Windows, its theme icon (or icon file) on Linux.</summary>
+    /// <summary>The application's own icon: its program file on Windows, its theme icon (or icon file) on Linux.</summary>
     private static string? HandlerIconKey(AppHandler handler)
     {
         if (string.IsNullOrEmpty(handler.IconPath))
             return null;
-        return OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() ? SystemIconKey.ForPath(handler.IconPath) : SystemIconKey.Themed(handler.IconPath);
+        return OperatingSystem.IsWindows() ? SystemIconKey.ForPath(handler.IconPath) : SystemIconKey.Themed(handler.IconPath);
     }
 
     /// <summary>The shell's "Send to" list where it has one (Windows), otherwise known folders and removable drives.</summary>

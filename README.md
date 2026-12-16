@@ -10,7 +10,7 @@ Browse, organize and manage your local, network and cloud files from a single cu
 [![License](https://img.shields.io/github/license/IgorBabayan/navigator?style=flat-square)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
 [![Avalonia](https://img.shields.io/badge/Avalonia-12-8B44AC?style=flat-square)](https://avaloniaui.net/)
-![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20%7C%20macOS-0078D4?style=flat-square)
+![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-0078D4?style=flat-square)
 
 [Download](https://github.com/IgorBabayan/navigator/releases) · [Features](#features) · [Plugins](#plugins) · [Build from source](#build-from-source) · [Report an issue](https://github.com/IgorBabayan/navigator/issues)
 
@@ -92,7 +92,6 @@ Visit the [GitHub Releases page](https://github.com/IgorBabayan/navigator/releas
 | --- | --- |
 | Windows | Installer, portable ZIP |
 | Linux | AppImage, tar.gz |
-| macOS | DMG, ZIP |
 
 Download the package matching your operating system and architecture. Run the installer or extract the portable package as appropriate. On Linux, an AppImage may need executable permission (`chmod +x <file>.AppImage`).
 

@@ -25,8 +25,7 @@ public enum EditableAttributes
 
 /// <summary>
 /// "This file came from another computer": the mark a browser or mail client leaves on downloads (Windows: the
-/// Zone.Identifier stream; macOS: the com.apple.quarantine attribute). <see cref="Source"/> is where it came from, when
-/// recorded (a URL, or the downloading application on macOS).
+/// Zone.Identifier stream). <see cref="Source"/> is the URL it came from, when recorded.
 /// </summary>
 public sealed record DownloadMark(int? ZoneId, string? Source, string? Referrer);
 
@@ -103,15 +102,5 @@ public static class ZoneIdentifier
 
         // Zones: 0 local computer, 1 intranet, 2 trusted sites, 3 Internet, 4 restricted sites. Explorer blocks 3 and 4.
         return zone is >= 3 ? new DownloadMark(zone, host, referrer) : null;
-    }
-
-    /// <summary>The macOS quarantine value ("0083;65f1a2b3;Safari;UUID"): the third field names the downloading application.</summary>
-    public static DownloadMark? ParseQuarantine(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return null;
-        var fields = value.Trim().Split(';');
-        var agent = fields.Length > 2 && fields[2].Length > 0 ? fields[2] : null;
-        return new DownloadMark(null, agent, null);
     }
 }

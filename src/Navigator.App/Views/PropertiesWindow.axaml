@@ -210,22 +210,6 @@
                 </ItemsControl>
               </Border>
             </StackPanel>
-
-            <StackPanel Spacing="8" IsVisible="{Binding HasDetails}">
-              <TextBlock Classes="section" Text="{c:Tr Signature.Details}" />
-              <Border Classes="card">
-                <ItemsControl ItemsSource="{Binding Details}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="d:PropertyRow">
-                      <Grid ColumnDefinitions="140,*" Margin="0,3">
-                        <TextBlock Classes="caption" Text="{Binding Label}" TextWrapping="Wrap" />
-                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Border>
-            </StackPanel>
           </StackPanel>
         </ScrollViewer>
         </Panel>

@@ -7,7 +7,7 @@ using Navigator.Core.Settings;
 
 namespace Navigator.Platform.Secrets;
 
-/// <summary>Names used as Keychain / Secret Service attributes are restricted, so they can never inject commands.</summary>
+/// <summary>Names used as Secret Service attributes are restricted, so they can never inject commands.</summary>
 internal static class SecretNames
 {
     public static void Validate(string service, string account)
@@ -144,54 +144,6 @@ internal sealed unsafe partial class WindowsDpapiSecretStore(string directory) :
 
     [LibraryImport("kernel32.dll")]
     private static partial nint LocalFree(nint memory);
-}
-
-/// <summary>
-/// macOS: generic passwords in the login Keychain through /usr/bin/security. The secret is written through the tool's
-/// standard input (interactive mode), never as an argument, and hex-encoded so no character needs quoting.
-/// </summary>
-[SupportedOSPlatform("macos")]
-internal sealed class MacKeychainSecretStore : ISecretStore
-{
-    private const string Tool = "/usr/bin/security";
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60); // the Keychain may ask the user to unlock it
-
-    public bool IsPersistent => File.Exists(Tool);
-
-    public async Task<string?> ReadAsync(string service, string account, CancellationToken cancellationToken = default)
-    {
-        SecretNames.Validate(service, account);
-        var result = await ProcessRunner.RunAsync(Tool, ["find-generic-password", "-s", service, "-a", account, "-w"], null, Timeout, cancellationToken).ConfigureAwait(false);
-        if (result is not { ExitCode: 0 } found)
-            return null;
-        var hex = found.Output.Trim();
-        try
-        {
-            return Encoding.UTF8.GetString(Convert.FromHexString(hex));
-        }
-        catch (FormatException)
-        {
-            return null;
-        }
-    }
-
-    public async Task<bool> WriteAsync(string service, string account, string secret, CancellationToken cancellationToken = default)
-    {
-        SecretNames.Validate(service, account);
-        ArgumentNullException.ThrowIfNull(secret);
-        var hex = Convert.ToHexStringLower(Encoding.UTF8.GetBytes(secret));
-        var command = $"add-generic-password -U -s \"{service}\" -a \"{account}\" -l \"Navigator\" -w \"{hex}\"\n";
-        await ProcessRunner.RunAsync(Tool, ["-i"], command, Timeout, cancellationToken).ConfigureAwait(false);
-
-        // Interactive mode does not report a failed command in its exit code: read the item back.
-        return string.Equals(await ReadAsync(service, account, cancellationToken).ConfigureAwait(false), secret, StringComparison.Ordinal);
-    }
-
-    public Task DeleteAsync(string service, string account, CancellationToken cancellationToken = default)
-    {
-        SecretNames.Validate(service, account);
-        return ProcessRunner.RunAsync(Tool, ["delete-generic-password", "-s", service, "-a", account], null, Timeout, cancellationToken);
-    }
 }
 
 /// <summary>

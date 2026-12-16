@@ -172,7 +172,7 @@ public sealed partial class WindowsNewItemTemplates : CachedNewItemTemplates
 }
 
 /// <summary>
-/// Linux and macOS: every file in the user's Templates folder (XDG_TEMPLATES_DIR, as GNOME Files and Dolphin use it;
+/// Linux: every file in the user's Templates folder (XDG_TEMPLATES_DIR, as GNOME Files and Dolphin use it;
 /// ~/Templates when the user-dirs file does not name one) becomes a "New" entry that copies it.
 /// </summary>
 public sealed class TemplateFolderNewItems(string homeDirectory) : CachedNewItemTemplates

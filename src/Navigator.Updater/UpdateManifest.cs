@@ -4,16 +4,14 @@ using System.Text.Json.Serialization;
 namespace Navigator.Updater;
 
 /// <summary>
-/// Kinds of release assets. The updater only ever installs <see cref="Installer"/>, <see cref="Portable"/>,
-/// <see cref="AppImage"/> and <see cref="AppArchive"/>; <see cref="DiskImage"/> is for manual downloads.
+/// Kinds of release assets. The updater only ever installs <see cref="Installer"/>, <see cref="Portable"/> and
+/// <see cref="AppImage"/>.
 /// </summary>
 public static class AssetKinds
 {
     public const string Installer = "installer";
     public const string Portable = "portable";
     public const string AppImage = "appimage";
-    public const string AppArchive = "app-archive";
-    public const string DiskImage = "dmg";
 }
 
 /// <summary>
@@ -68,7 +66,7 @@ public sealed class ManifestAsset
 {
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>.NET runtime identifier: win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64.</summary>
+    /// <summary>.NET runtime identifier: win-x64, win-arm64, linux-x64, linux-arm64.</summary>
     public string Rid { get; set; } = string.Empty;
 
     /// <summary>One of <see cref="AssetKinds"/>.</summary>

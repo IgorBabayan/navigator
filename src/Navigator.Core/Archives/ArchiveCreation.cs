@@ -100,7 +100,7 @@ public static class ArchiveCreation
 
 /// <summary>
 /// 7z archives are written by a program the user already has: 7-Zip's command line (<c>7z</c>, <c>7zz</c>, <c>7za</c>),
-/// or libarchive's <c>bsdtar</c> (macOS, most Linux distributions, and Windows 11's own <c>tar.exe</c>, which creates 7z
+/// or libarchive's <c>bsdtar</c> (most Linux distributions, and Windows 11's own <c>tar.exe</c>, which creates 7z
 /// since 24H2). The search runs once, off the UI thread when <see cref="Warm"/> is called at startup.
 /// </summary>
 public static class SevenZipTool

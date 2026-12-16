@@ -925,7 +925,7 @@ public sealed partial class PaneView : UserControl
         DropTitle.Text = Text.Format(key, name);
         DropHint.IsVisible = !upload;
         if (!upload)
-            DropHint.Text = Text.Format("Drop.Hint", OperatingSystem.IsMacOS() ? "⌘" : "Ctrl");
+            DropHint.Text = Text.Format("Drop.Hint", "Ctrl");
         DropOverlay.Classes.Set("folder", folder is not null);
         if (!shown)
             DropOverlay.Classes.Add("shown");
@@ -1386,7 +1386,7 @@ public sealed partial class PaneView : UserControl
 
     // ── Context menus (built on demand; cheap and always in sync with the selection) ──
 
-    /// <summary>The OS has no "Open with" chooser (Linux/macOS): list the registered applications.</summary>
+    /// <summary>The OS has no "Open with" chooser (Linux): list the registered applications.</summary>
     private async void OnOpenWithRequested(object? sender, FileItemViewModel item)
     {
         var handlers = await _services.Launcher.GetHandlersAsync(item.FullPath).ConfigureAwait(true);

@@ -9,16 +9,15 @@ namespace Navigator.App.Controls;
 /// Toolbar and menu command icons from the operating system (<see cref="OsCommandIcons"/> lists which). On Windows they
 /// are glyphs of the system icon font — Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10 — the font File
 /// Explorer's command bar draws with; each glyph is turned into a geometry once and shared, so drawing one costs the same
-/// as a Material icon. Linux and macOS pictures come through <see cref="SystemIcons"/> with an "action:" key (theme
-/// action icons, SF Symbols). Commands no system knows keep Navigator's own icon.
+/// as a Material icon. Linux pictures come through <see cref="SystemIcons"/> with an "action:" key (theme
+/// action icons). Commands no system knows keep Navigator's own icon.
 /// </summary>
 internal static class OsGlyphs
 {
     /// <summary>Font size the geometries are built at; <see cref="IconView"/> scales them to its own size.</summary>
     public const double EmSize = 24;
 
-    private static readonly OperatingSystemKind ThisSystem = OperatingSystem.IsMacOS() ? OperatingSystemKind.MacOS
-        : OperatingSystem.IsLinux() ? OperatingSystemKind.Linux
+    private static readonly OperatingSystemKind ThisSystem = OperatingSystem.IsLinux() ? OperatingSystemKind.Linux
         : OperatingSystemKind.Other; // Windows draws font glyphs, never theme pictures
 
     private static readonly Lazy<Typeface?> IconFont = new(FindIconFont);
@@ -54,7 +53,7 @@ internal static class OsGlyphs
     }
 
     /// <summary>
-    /// True when Linux' icon theme or macOS' SF Symbols may have a picture for the command, so asking the system icon
+    /// True when Linux' icon theme may have a picture for the command, so asking the system icon
     /// provider is worthwhile. Commands the OS does not know never queue a lookup; Windows answers false (its pictures
     /// are the font glyphs of <see cref="Get"/>).
     /// </summary>

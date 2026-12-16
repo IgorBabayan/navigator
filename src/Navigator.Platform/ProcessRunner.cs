@@ -138,8 +138,8 @@ internal static class ProcessRunner
     }
 
     /// <summary>
-    /// Runs a short command and returns its exit code with both standard output and standard error (tools such as
-    /// codesign report on stderr). Null when it could not be started or timed out (the process is then killed).
+    /// Runs a short command and returns its exit code with both standard output and standard error (some tools
+    /// report on stderr). Null when it could not be started or timed out (the process is then killed).
     /// </summary>
     public static async Task<(int ExitCode, string Output, string Error)?> RunCapturingAsync(string fileName, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
     {

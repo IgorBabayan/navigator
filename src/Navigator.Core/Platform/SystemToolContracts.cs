@@ -110,7 +110,7 @@ public static class DriveToolRules
         return tools;
     }
 
-    /// <summary>Types CUPS (Linux, macOS) prints out of the box: documents, text and pictures.</summary>
+    /// <summary>Types CUPS (Linux) prints out of the box: documents, text and pictures.</summary>
     public static bool IsPrintableByCups(string path)
         => Path.GetExtension(path).ToLowerInvariant() is ".pdf" or ".ps" or ".txt" or ".text" or ".log" or ".md" or ".csv"
             or ".jpg" or ".jpeg" or ".png" or ".gif" or ".tif" or ".tiff" or ".bmp";

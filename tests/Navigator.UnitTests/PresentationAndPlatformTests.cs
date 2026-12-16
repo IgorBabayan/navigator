@@ -252,11 +252,10 @@ public sealed class PresentationTests
     [TestMethod]
     public void DefaultShortcuts_DoNotConflict()
     {
-        Assert.AreEqual(0, CommandRegistry.FindConflicts(new AppSettings(), isMac: false).Count);
-        Assert.AreEqual(0, CommandRegistry.FindConflicts(new AppSettings(), isMac: true).Count);
+        Assert.AreEqual(0, CommandRegistry.FindConflicts(new AppSettings()).Count);
         var settings = new AppSettings();
         settings.KeyBindings["tab.new"] = ["Ctrl+W"];
-        Assert.AreEqual(1, CommandRegistry.FindConflicts(settings, isMac: false).Count);
+        Assert.AreEqual(1, CommandRegistry.FindConflicts(settings).Count);
     }
 
     [TestMethod]
@@ -265,25 +264,21 @@ public sealed class PresentationTests
         foreach (var command in CommandRegistry.All)
         {
             foreach (var gesture in command.DefaultGestures)
-            {
-                Assert.IsNotNull(CommandRegistry.NormalizeGesture(gesture, isMac: false), gesture);
-                Assert.IsNotNull(CommandRegistry.NormalizeGesture(gesture, isMac: true), gesture);
-            }
+                Assert.IsNotNull(CommandRegistry.NormalizeGesture(gesture), gesture);
         }
     }
 
     [TestMethod]
-    [DataRow("ctrl + shift + 1", false, "Primary+Shift+D1")]
-    [DataRow("Shift+Ctrl+t", false, "Primary+Shift+T")]
-    [DataRow("Cmd+,", true, "Primary+OemComma")]
-    [DataRow("Ctrl+T", true, "Ctrl+T")]
-    [DataRow("Ctrl++", false, "Primary+OemPlus")]
-    [DataRow("Primary+Shift+`", false, "Primary+Shift+OemTilde")]
-    [DataRow("alt+left", false, "Alt+Left")]
-    [DataRow("F5", false, "F5")]
-    [DataRow("Win+E", false, "Meta+E")]
-    public void NormalizeGesture_ProducesCanonicalForm(string text, bool isMac, string expected)
-        => Assert.AreEqual(expected, CommandRegistry.NormalizeGesture(text, isMac));
+    [DataRow("ctrl + shift + 1", "Primary+Shift+D1")]
+    [DataRow("Shift+Ctrl+t", "Primary+Shift+T")]
+    [DataRow("Ctrl+,", "Primary+OemComma")]
+    [DataRow("Ctrl++", "Primary+OemPlus")]
+    [DataRow("Primary+Shift+`", "Primary+Shift+OemTilde")]
+    [DataRow("alt+left", "Alt+Left")]
+    [DataRow("F5", "F5")]
+    [DataRow("Win+E", "Meta+E")]
+    public void NormalizeGesture_ProducesCanonicalForm(string text, string expected)
+        => Assert.AreEqual(expected, CommandRegistry.NormalizeGesture(text));
 
     [TestMethod]
     [DataRow("")]
@@ -292,14 +287,15 @@ public sealed class PresentationTests
     [DataRow("Ctrl+12")]
     [DataRow("Ctrl+")]
     [DataRow("Hyper+A")]
+    [DataRow("Cmd+A")]
     public void NormalizeGesture_RejectsInvalidText(string text)
-        => Assert.IsNull(CommandRegistry.NormalizeGesture(text, isMac: false));
+        => Assert.IsNull(CommandRegistry.NormalizeGesture(text));
 
     [TestMethod]
     public void FormatForDisplay_UsesFriendlyKeyNames()
     {
         Assert.AreEqual("Ctrl+Shift+1", CommandRegistry.FormatForDisplay("Ctrl+Shift+D1"));
-        Assert.AreEqual("Cmd+,", CommandRegistry.FormatForDisplay("Cmd+OemComma"));
+        Assert.AreEqual("Ctrl+,", CommandRegistry.FormatForDisplay("Ctrl+OemComma"));
         Assert.AreEqual("Alt+Left", CommandRegistry.FormatForDisplay("Alt+Left"));
         Assert.AreEqual("Delete", CommandRegistry.FormatForDisplay("Delete"));
     }
@@ -309,10 +305,10 @@ public sealed class PresentationTests
     {
         foreach (var command in CommandRegistry.All)
         {
-            foreach (var gesture in CommandRegistry.GesturesFor(command.Id, new AppSettings(), isMac: false))
+            foreach (var gesture in CommandRegistry.GesturesFor(command.Id, new AppSettings()))
             {
                 var shown = CommandRegistry.FormatForDisplay(gesture);
-                Assert.AreEqual(CommandRegistry.NormalizeGesture(gesture, isMac: false), CommandRegistry.NormalizeGesture(shown, isMac: false), shown);
+                Assert.AreEqual(CommandRegistry.NormalizeGesture(gesture), CommandRegistry.NormalizeGesture(shown), shown);
             }
         }
     }
@@ -449,7 +445,6 @@ public sealed class PlatformParsingTests
     public void RuntimeIdentifiers_AreBuiltPerPlatform()
     {
         Assert.AreEqual("win-arm64", PlatformInfo.BuildRuntimeIdentifier(Core.Platform.OperatingSystemKind.Windows, System.Runtime.InteropServices.Architecture.Arm64));
-        Assert.AreEqual("osx-x64", PlatformInfo.BuildRuntimeIdentifier(Core.Platform.OperatingSystemKind.MacOS, System.Runtime.InteropServices.Architecture.X64));
         Assert.AreEqual("linux-x64", PlatformInfo.BuildRuntimeIdentifier(Core.Platform.OperatingSystemKind.Linux, System.Runtime.InteropServices.Architecture.X64));
     }
 

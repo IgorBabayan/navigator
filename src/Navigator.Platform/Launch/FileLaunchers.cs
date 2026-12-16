@@ -178,7 +178,7 @@ public sealed class LinuxFileLauncher : IFileLauncher
         => UnixSymbolicLinks.CreateAsync(targetPath, shortcutPath, cancellationToken);
 }
 
-/// <summary>Shortcuts on Linux and macOS are symbolic links; symlink(2) itself refuses to replace an existing entry.</summary>
+/// <summary>Shortcuts on Linux are symbolic links; symlink(2) itself refuses to replace an existing entry.</summary>
 internal static class UnixSymbolicLinks
 {
     public static Task<bool> CreateAsync(string targetPath, string linkPath, CancellationToken cancellationToken)
@@ -194,36 +194,4 @@ internal static class UnixSymbolicLinks
                 return false;
             }
         }, cancellationToken);
-}
-
-[SupportedOSPlatform("macos")]
-public sealed class MacFileLauncher : IFileLauncher
-{
-    public Task<bool> OpenAsync(string path, CancellationToken cancellationToken = default)
-        => Task.FromResult(ProcessRunner.Start("/usr/bin/open", [path]));
-
-    /// <summary>The applications Finder lists under "Open With" (LaunchServices), the default one first.</summary>
-    public Task<IReadOnlyList<AppHandler>> GetHandlersAsync(string path, CancellationToken cancellationToken = default)
-        => Task.Run(() => MacLaunchServices.ApplicationsFor(path), cancellationToken);
-
-    public Task<bool> OpenWithAsync(string path, AppHandler handler, CancellationToken cancellationToken = default)
-        => Task.FromResult(ProcessRunner.Start("/usr/bin/open", ["-a", handler.Id, path]));
-
-    public Task<bool> ShowOpenWithDialogAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(false);
-
-    public Task<bool> OpenTerminalAsync(string directory, CancellationToken cancellationToken = default)
-        => Task.FromResult(ProcessRunner.Start("/usr/bin/open", ["-a", "Terminal", directory]));
-
-    public Task<bool> RevealInSystemFileManagerAsync(string path, CancellationToken cancellationToken = default)
-        => Task.FromResult(ProcessRunner.Start("/usr/bin/open", ["-R", path]));
-
-    // Finder has no per-file "run as administrator"; elevation is the program's own business (Authorization Services).
-    public ElevationOptions GetElevationOptions(string path) => ElevationOptions.None;
-
-    public Task<bool> RunElevatedAsync(string path, ElevationOptions mode, CancellationToken cancellationToken = default) => Task.FromResult(false);
-
-    public string ShortcutExtension => string.Empty;
-
-    public Task<bool> CreateShortcutAsync(string targetPath, string shortcutPath, CancellationToken cancellationToken = default)
-        => UnixSymbolicLinks.CreateAsync(targetPath, shortcutPath, cancellationToken);
 }

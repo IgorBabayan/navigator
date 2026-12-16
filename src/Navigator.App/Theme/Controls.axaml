@@ -210,6 +210,10 @@
   <Style Selector="Button.crumbchevron c|IconView">
     <Setter Property="Opacity" Value="0.7" />
   </Style>
+  <!-- Arrow of a sidebar tree row: a bare glyph like the arrows of the sidebar's group headers, only the row itself highlights -->
+  <Style Selector="Button.treechevron:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.treechevron:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Rest}" />
+  </Style>
   <Style Selector="MenuFlyoutPresenter.crumbs">
     <Setter Property="MaxHeight" Value="480" />
   </Style>

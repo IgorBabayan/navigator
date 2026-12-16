@@ -4,7 +4,7 @@ using Navigator.Core.Platform;
 
 namespace Navigator.Platform;
 
-/// <summary>Well-known user folders: Windows Known Folders, XDG user directories, macOS home layout.</summary>
+/// <summary>Well-known user folders: Windows Known Folders, XDG user directories.</summary>
 public sealed partial class KnownFolderProvider : IKnownFolderProvider
 {
     private static readonly Guid DownloadsFolderId = new("374DE290-123F-4565-9164-39C4925E467B");
@@ -50,16 +50,6 @@ public sealed partial class KnownFolderProvider : IKnownFolderProvider
         return _os switch
         {
             OperatingSystemKind.Windows => ResolveWindows(folder),
-            OperatingSystemKind.MacOS => folder switch
-            {
-                KnownFolder.Desktop => Path.Combine(_home, "Desktop"),
-                KnownFolder.Documents => Path.Combine(_home, "Documents"),
-                KnownFolder.Downloads => Path.Combine(_home, "Downloads"),
-                KnownFolder.Pictures => Path.Combine(_home, "Pictures"),
-                KnownFolder.Music => Path.Combine(_home, "Music"),
-                KnownFolder.Videos => Path.Combine(_home, "Movies"),
-                _ => null,
-            },
             _ => ResolveXdg(folder),
         };
     }

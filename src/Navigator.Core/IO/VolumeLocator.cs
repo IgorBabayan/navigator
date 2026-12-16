@@ -14,7 +14,7 @@ public interface IVolumeLocator
 
 /// <summary>
 /// Longest-prefix match of the path against the mounted volume roots reported by <see cref="DriveInfo"/>
-/// (drive letters on Windows, mount table on Linux/macOS). The mount list is cached briefly because
+/// (drive letters on Windows, mount table on Linux). The mount list is cached briefly because
 /// moves of many items query it repeatedly.
 /// </summary>
 public sealed class VolumeLocator : IVolumeLocator

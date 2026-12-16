@@ -5,7 +5,7 @@ using Navigator.Core.Platform;
 
 namespace Navigator.Platform.ItemProperties;
 
-/// <summary>Linux and macOS: no Previous Versions tab (Explorer-only).</summary>
+/// <summary>Linux: no Previous Versions tab (Explorer-only).</summary>
 public sealed class UnsupportedPreviousVersionsProvider : IPreviousVersionsProvider
 {
     public bool IsSupported(string path) => false;

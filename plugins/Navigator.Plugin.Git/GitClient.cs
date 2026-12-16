@@ -94,7 +94,7 @@ internal sealed class GitClient
         if (head is not null && _histories.TryGetValue(key, out var cached))
             return cached;
 
-        var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var wanted = new HashSet<string>(names, comparer);
         var found = new Dictionary<string, GitCommitInfo>(comparer);
         if (head is null || wanted.Count == 0)
@@ -235,23 +235,9 @@ internal sealed class GitClient
         return trimmed.Length <= limit ? trimmed : trimmed[..limit] + "…";
     }
 
-    /// <summary>git on PATH; on Windows also Git for Windows' default folder; on macOS only a real git (not the Xcode stub).</summary>
+    /// <summary>git on PATH; on Windows also Git for Windows' default folder.</summary>
     private static string? LocateGit()
     {
-        if (OperatingSystem.IsMacOS())
-        {
-            foreach (var candidate in new[] { "/opt/homebrew/bin/git", "/usr/local/bin/git" })
-            {
-                if (File.Exists(candidate))
-                    return candidate;
-            }
-
-            // /usr/bin/git is a stub that asks to install the developer tools when they are missing.
-            return File.Exists("/usr/bin/git") && (Directory.Exists("/Library/Developer/CommandLineTools/usr/bin") || Directory.Exists("/Applications/Xcode.app"))
-                ? "/usr/bin/git"
-                : null;
-        }
-
         if (PluginProcess.FindExecutable("git") is { } onPath)
             return onPath;
         if (OperatingSystem.IsWindows())

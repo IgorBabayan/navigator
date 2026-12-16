@@ -151,9 +151,6 @@ public sealed class VolumeProvider : IVolumeProvider, IDisposable
         if (path == "/")
             return true;
 
-        if (OperatingSystem.IsMacOS())
-            return path.StartsWith("/Volumes/", StringComparison.Ordinal);
-
         if (path.StartsWith("/run/media/", StringComparison.Ordinal) || path.StartsWith("/media/", StringComparison.Ordinal) || path.StartsWith("/mnt/", StringComparison.Ordinal))
             return !VirtualFileSystems.Contains(format);
 
@@ -178,7 +175,6 @@ public sealed class VolumeProvider : IVolumeProvider, IDisposable
             DriveType.CDRom => VolumeKind.Optical,
             DriveType.Ram => VolumeKind.Ram,
             _ when root.StartsWith("/run/media/", StringComparison.Ordinal) || root.StartsWith("/media/", StringComparison.Ordinal) => VolumeKind.Removable,
-            _ when OperatingSystem.IsMacOS() && root.StartsWith("/Volumes/", StringComparison.Ordinal) => VolumeKind.Removable,
             DriveType.Fixed => VolumeKind.Fixed,
             _ => VolumeKind.Unknown,
         };
@@ -198,11 +194,7 @@ public sealed class VolumeProvider : IVolumeProvider, IDisposable
             return;
 
         _lastFingerprint = Fingerprint();
-        var watched = OperatingSystem.IsMacOS()
-            ? new[] { "/Volumes" }
-            : OperatingSystem.IsLinux()
-                ? new[] { "/media", "/mnt", $"/run/media/{Environment.UserName}" }
-                : [];
+        string[] watched = OperatingSystem.IsLinux() ? ["/media", "/mnt", $"/run/media/{Environment.UserName}"] : [];
 
         foreach (var folder in watched.Where(Directory.Exists))
         {
@@ -220,8 +212,7 @@ public sealed class VolumeProvider : IVolumeProvider, IDisposable
             }
         }
 
-        if (!OperatingSystem.IsMacOS())
-            _timer = new Timer(_ => CheckForChanges(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+        _timer = new Timer(_ => CheckForChanges(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
     }
 
     private void StopMonitoring()

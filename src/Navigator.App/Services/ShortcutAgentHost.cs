@@ -9,8 +9,8 @@ namespace Navigator.App.Services;
 /// <summary>
 /// <c>Navigator --shortcut-agent</c>: a tiny background process, started at sign-in, that holds the global "open Navigator"
 /// shortcut so it works while Navigator is not running. It never loads Avalonia or the UI: it reads
-/// <see cref="ShortcutAgentConfig"/>, registers the key and waits (a blocked thread on Windows and X11, the AppKit event
-/// loop on macOS; no polling). When the key is pressed it asks a running Navigator to come to the front through the
+/// <see cref="ShortcutAgentConfig"/>, registers the key and waits (a blocked thread on Windows and X11;
+/// no polling). When the key is pressed it asks a running Navigator to come to the front through the
 /// <see cref="ActivationChannel"/> and starts Navigator only when none answers. It exits as soon as the config file
 /// changes or disappears; the app then starts a fresh agent with the new shortcut.
 /// </summary>
@@ -42,9 +42,6 @@ internal static class ShortcutAgentHost
             return 0;
         }
 
-        if (OperatingSystem.IsMacOS())
-            MacAgentRunLoop.Prepare();
-
         var socket = ActivationChannel.SocketPath(directories);
         using var hotkey = PlatformServices.CreateGlobalHotkey(new PlatformInfo());
         var result = hotkey.IsSupported ? hotkey.Register(gesture, () => OnPressed(socket, config)) : HotkeyRegistrationResult.Unsupported;
@@ -69,10 +66,7 @@ internal static class ShortcutAgentHost
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 
-        if (OperatingSystem.IsMacOS())
-            MacAgentRunLoop.Run();
-        else
-            Thread.Sleep(Timeout.Infinite);
+        Thread.Sleep(Timeout.Infinite);
         return 0;
     }
 
@@ -94,7 +88,7 @@ internal static class ShortcutAgentHost
         }
     }
 
-    // Runs on the hotkey thread (Windows, X11) or the main thread (macOS): only hand the work to the thread pool.
+    // Runs on the hotkey thread (Windows, X11): only hand the work to the thread pool.
     private static void OnPressed(string socket, ShortcutAgentConfig config)
     {
         var now = DateTime.UtcNow.Ticks;

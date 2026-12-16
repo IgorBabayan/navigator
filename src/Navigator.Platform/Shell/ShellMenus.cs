@@ -5,7 +5,7 @@ using Navigator.Core.Platform;
 
 namespace Navigator.Platform.Shell;
 
-/// <summary>Linux and macOS: file managers there have no shell menu API that other programs can host.</summary>
+/// <summary>Linux: file managers there have no shell menu API that other programs can host.</summary>
 public sealed class UnsupportedShellMenus : IShellMenuProvider
 {
     public bool IsSupported => false;

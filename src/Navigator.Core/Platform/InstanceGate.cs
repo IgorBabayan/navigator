@@ -198,7 +198,7 @@ public sealed class InstanceGate : IDisposable
 
         try
         {
-            // FileShare.None is an exclusive share mode on Windows and an exclusive flock() on Linux and macOS.
+            // FileShare.None is an exclusive share mode on Windows and an exclusive flock() on Linux.
             _lock = new FileStream(_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1);
             return true;
         }

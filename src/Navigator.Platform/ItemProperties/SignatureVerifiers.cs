@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
@@ -331,81 +330,4 @@ internal sealed unsafe partial class WindowsSignatureVerifier : ISignatureVerifi
     [LibraryImport("wintrust.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CryptCATAdminReleaseContext(nint admin, uint flags);
-}
-
-/// <summary>macOS: codesign for applications, bundles and libraries; pkgutil for installer packages.</summary>
-[SupportedOSPlatform("macos")]
-internal sealed class MacSignatureVerifier : ISignatureVerifier
-{
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
-
-    private static readonly FrozenSet<string> CodeSigned = new[] { ".app", ".dylib", ".framework", ".bundle", ".kext", ".appex", ".plugin", ".xpc", ".dmg" }
-        .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Bundles, libraries and packages codesign/pkgutil check (by name), and signed PE images (by content).</summary>
-    public Task<bool> HasSignatureAsync(string path, CancellationToken cancellationToken = default)
-    {
-        path = PathTrim(path);
-        return IsCodeSignType(Path.GetExtension(path))
-            ? Task.FromResult(true)
-            : Task.Run(() => AuthenticodeReader.HasEmbeddedSignature(path), cancellationToken);
-    }
-
-    public async Task<SignatureVerification> VerifyAsync(string path, CancellationToken cancellationToken = default)
-    {
-        path = PathTrim(path);
-        var extension = Path.GetExtension(path);
-        if (!IsCodeSignType(extension))
-            return await Task.Run(() => SignedTypes.DecodeOnly(path), cancellationToken).ConfigureAwait(false);
-
-        if (extension.Equals(".pkg", StringComparison.OrdinalIgnoreCase))
-        {
-            var package = await ProcessRunner.RunCapturingAsync("/usr/sbin/pkgutil", ["--check-signature", path], Timeout, cancellationToken).ConfigureAwait(false);
-            if (package is not { } output)
-                return new SignatureVerification(SignatureStatus.NotVerified, SignatureSource.CodeSign, null);
-            var text = output.Output;
-            var status = text.Contains("Status: no signature", StringComparison.OrdinalIgnoreCase) ? SignatureStatus.NotSigned
-                : output.ExitCode == 0 && text.Contains("Status: signed", StringComparison.OrdinalIgnoreCase) ? SignatureStatus.Valid
-                : text.Contains("expired", StringComparison.OrdinalIgnoreCase) ? SignatureStatus.Expired
-                : SignatureStatus.Untrusted;
-            return new SignatureVerification(status, SignatureSource.CodeSign, null, Details: ParseLines(text, ':'));
-        }
-
-        var verify = await ProcessRunner.RunCapturingAsync("/usr/bin/codesign", ["--verify", "--strict", path], Timeout, cancellationToken).ConfigureAwait(false);
-        var display = await ProcessRunner.RunCapturingAsync("/usr/bin/codesign", ["-dvv", path], Timeout, cancellationToken).ConfigureAwait(false);
-        if (verify is not { } check)
-            return new SignatureVerification(SignatureStatus.NotVerified, SignatureSource.CodeSign, null);
-
-        var errors = check.Error;
-        var result = check.ExitCode == 0 ? SignatureStatus.Valid
-            : errors.Contains("not signed at all", StringComparison.OrdinalIgnoreCase) ? SignatureStatus.NotSigned
-            : errors.Contains("CSSMERR_TP_CERT_EXPIRED", StringComparison.Ordinal) ? SignatureStatus.Expired
-            : errors.Contains("modified", StringComparison.OrdinalIgnoreCase) || errors.Contains("invalid", StringComparison.OrdinalIgnoreCase) ? SignatureStatus.Invalid
-            : SignatureStatus.Untrusted;
-        var details = display is { } shown ? ParseLines(shown.Error, '=') : [];
-        return new SignatureVerification(result, SignatureSource.CodeSign, null, Details: details);
-    }
-
-    private static string PathTrim(string path) => path.TrimEnd('/');
-
-    private static bool IsCodeSignType(string extension)
-        => CodeSigned.Contains(extension) || extension.Equals(".pkg", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>"Key=Value" (codesign) or "Key: Value" lines; repeated keys (Authority) are numbered by order.</summary>
-    internal static IReadOnlyList<KeyValuePair<string, string>> ParseLines(string text, char separator)
-    {
-        var result = new List<KeyValuePair<string, string>>();
-        foreach (var raw in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var index = raw.IndexOf(separator, StringComparison.Ordinal);
-            if (index <= 0 || index == raw.Length - 1)
-                continue;
-            var key = raw[..index].Trim();
-            if (key is "Executable" or "CodeDirectory v" or "Hash choices" or "CMSDigest" or "CMSDigestType" or "CDHash" or "Sealed Resources version" or "Internal requirements count")
-                continue;
-            result.Add(new KeyValuePair<string, string>(key, raw[(index + 1)..].Trim()));
-        }
-
-        return result;
-    }
 }

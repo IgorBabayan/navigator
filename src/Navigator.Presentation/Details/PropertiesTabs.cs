@@ -291,10 +291,6 @@ public sealed class SignaturesTabViewModel : LazyTabViewModel
 
     public bool HasChain => Chain.Count > 1;
 
-    public IReadOnlyList<PropertyRow> Details => _result?.Details?.Select(d => new PropertyRow(d.Key, d.Value)).ToList() ?? [];
-
-    public bool HasDetails => _result?.Details is { Count: > 0 };
-
     protected override async Task LoadAsync()
     {
         _result = await _verifier.VerifyAsync(_path, _lifetime).ConfigureAwait(true);

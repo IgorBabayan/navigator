@@ -88,7 +88,7 @@ public sealed record DriveActionResult(bool Succeeded, string? MountPath = null,
     public static DriveActionResult Failed(string? message = null) => new(false, null, message);
 }
 
-/// <summary>A destination of "Share" (AirDrop, Mail, Messages… on macOS; the mail composer on Linux).</summary>
+/// <summary>A destination of "Share" (the mail composer on Linux).</summary>
 public sealed record ShareTarget(string Id, string Title, string IconKey);
 
 /// <summary>
@@ -99,10 +99,10 @@ public interface IShareService
 {
     bool IsSupported { get; }
 
-    /// <summary>Destinations for these files. On macOS this must be called on the UI (main) thread.</summary>
+    /// <summary>Destinations for these files.</summary>
     Task<IReadOnlyList<ShareTarget>> GetTargetsAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default);
 
-    /// <summary>Shares the files with a target from <see cref="GetTargetsAsync"/>. On macOS this must be called on the UI thread.</summary>
+    /// <summary>Shares the files with a target from <see cref="GetTargetsAsync"/>.</summary>
     Task<bool> ShareAsync(IReadOnlyList<string> paths, ShareTarget target, CancellationToken cancellationToken = default);
 }
 
