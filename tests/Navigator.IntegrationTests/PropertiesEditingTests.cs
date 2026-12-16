@@ -275,8 +275,6 @@ public sealed class AttributeEditingTests
         Assert.IsNull(ZoneIdentifier.Parse("[ZoneTransfer]\nZoneId=2\n"), "trusted sites are not blocked");
         Assert.IsNull(ZoneIdentifier.Parse("garbage"));
         Assert.IsNull(ZoneIdentifier.Parse(null));
-        Assert.AreEqual("Safari", ZoneIdentifier.ParseQuarantine("0083;65f1a2b3;Safari;ABC")?.Source);
-        Assert.IsNull(ZoneIdentifier.ParseQuarantine("  "));
     }
 
     [TestMethod]
@@ -343,10 +341,10 @@ public sealed class AttributeEditingTests
     }
 
     [TestMethod]
-    [DataRow("8 512", null, 4096L)]
-    [DataRow("16", 512L, 8192L)]
-    [DataRow("", 512L, null)]
-    [DataRow("x 512", null, null)]
-    public void StatOutput_IsParsed(string output, long? blockSize, long? expected)
-        => Assert.AreEqual(expected, Navigator.Platform.ItemProperties.UnixStat.ParseBlocks(output, blockSize));
+    [DataRow("8 512", 4096L)]
+    [DataRow("16", null)]
+    [DataRow("", null)]
+    [DataRow("x 512", null)]
+    public void StatOutput_IsParsed(string output, long? expected)
+        => Assert.AreEqual(expected, Navigator.Platform.ItemProperties.UnixStat.ParseBlocks(output));
 }

@@ -3,9 +3,9 @@
     Cloud sync folders: finds the folders that OneDrive, Dropbox, iCloud Drive, Google Drive, Box, Nextcloud… keep in
     sync on this computer, lists them in the sidebar's Cloud group and shows each item's sync state (online-only,
     available on this device, always available, syncing, error) as an icon before the name and in a "Status" column. Sync
-    state comes from the attributes the listing already has (Windows Cloud Files) or one lstat per item (macOS File
-    Provider); on Windows the shell adds pending, syncing and failed items in the background. No extra listing, no
-    network. Base class library only. Installed from the plugin shop; NOT part of the app build.
+    state comes from the attributes the listing already has (Windows Cloud Files); the Windows shell adds pending,
+    syncing and failed items in the background. No extra listing, no network. Base class library only. Installed from
+    the plugin shop; NOT part of the app build.
   -->
   <PropertyGroup>
     <RootNamespace>Navigator.Plugin.CloudSync</RootNamespace>

@@ -20,7 +20,7 @@ public sealed class IconView : Control
 
     /// <summary>
     /// A toolbar command ("Cut", "Copy", "Paste", "Rename", "Delete"…) drawn the way the OS draws it: Windows' icon font
-    /// (the glyphs File Explorer's command bar uses), the icon theme's action icon on Linux, an SF Symbol on macOS.
+    /// (the glyphs File Explorer's command bar uses), the icon theme's action icon on Linux.
     /// <see cref="Kind"/> is drawn where the OS has none.
     /// </summary>
     public static readonly StyledProperty<string?> OsGlyphProperty = AvaloniaProperty.Register<IconView, string?>(nameof(OsGlyph));

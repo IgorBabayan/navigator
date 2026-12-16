@@ -41,7 +41,7 @@ public interface IFileLockInspector
     Task<bool> CloseAsync(IReadOnlyList<LockingProcess> processes, bool force, CancellationToken cancellationToken);
 }
 
-/// <summary>Finds nothing, so the ordinary error dialog is shown (macOS, tests).</summary>
+/// <summary>Finds nothing, so the ordinary error dialog is shown (unsupported systems, tests).</summary>
 public sealed class UnsupportedFileLockInspector : IFileLockInspector
 {
     public static UnsupportedFileLockInspector Instance { get; } = new();

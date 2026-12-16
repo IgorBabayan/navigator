@@ -25,7 +25,8 @@
         </Border.ContextMenu>
         <Grid ColumnDefinitions="Auto,*" Margin="{StaticResource Space.SidebarItem}">
           <Border Classes="pill" Margin="-12,0,0,0" />
-          <Panel Width="18" Height="18" Margin="4,0,12,0" VerticalAlignment="Center">
+          <!-- Same icon center and text start as the Drives tree rows below, which reserve 18 px for their arrow. -->
+          <Panel Width="18" Height="18" Margin="{StaticResource Space.SidebarIcon}" VerticalAlignment="Center">
             <c:IconView Kind="{Binding IconKey}" SystemIcon="{Binding SystemIconKey}" Width="18" Height="18" IsVisible="{Binding !IsTag}" />
             <Ellipse Width="10" Height="10" IsVisible="{Binding IsTag}" Fill="{Binding Color, Converter={x:Static c:HexToBrushConverter.Instance}}" />
           </Panel>
@@ -51,14 +52,14 @@
           <Border Classes="pill" Margin="-12,0,0,0" />
           <Border Width="{Binding Indent}" />
           <Panel Grid.Column="1" Width="18" Height="18" VerticalAlignment="Center">
-            <Button Classes="subtle icon" Width="18" Height="18" Padding="0" Focusable="False" IsVisible="{Binding ShowsExpander}"
+            <Button Classes="subtle icon treechevron" Width="18" Height="18" Padding="0" Focusable="False" IsVisible="{Binding ShowsExpander}"
                     Command="{Binding $parent[v:SidebarView].Model.ToggleTreeNodeCommand}" CommandParameter="{Binding}">
               <c:IconView Kind="{Binding IsExpanded, Converter={x:Static v:ExpandGlyphConverter.Instance}}" Width="10" Height="10" Opacity="0.7" />
             </Button>
           </Panel>
           <c:IconView Grid.Column="2" Kind="{Binding IconKey}" SystemIcon="{Binding SystemIconKey}" Width="16" Height="16" Margin="4,0,8,0" VerticalAlignment="Center" />
           <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.secondary="{Binding IsMore}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <!-- Eject button of a removable drive or mounted image (as in Finder): same command as the menu's "Eject",
+          <!-- Eject button of a removable drive or mounted image: same command as the menu's "Eject",
                disabled while it runs. Only drive roots carry an entry in Tag; folders below show nothing. -->
           <Button Grid.Column="4" Classes="subtle icon" Width="22" Height="22" Padding="0" Margin="4,0,0,0" Focusable="False" VerticalAlignment="Center"
                   ToolTip.Tip="{c:Tr Command.Eject}"

@@ -6,7 +6,7 @@ using Navigator.Core.Platform;
 
 namespace Navigator.Platform.DataTransfer;
 
-/// <summary>Linux and macOS: only Navigator's own file list is pasted for now.</summary>
+/// <summary>Linux: only Navigator's own file list is pasted for now.</summary>
 public sealed class UnsupportedFileClipboard : ISystemFileClipboard
 {
     public bool HasFiles() => false;

@@ -15,7 +15,7 @@ internal sealed class GitRepositoryLocator
     private const int MaxCached = 4096;
     private static readonly TimeSpan FoundLifetime = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan MissingLifetime = TimeSpan.FromSeconds(15);
-    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly ConcurrentDictionary<string, (GitRepository? Repository, long At)> _cache = new(PathComparer);
 

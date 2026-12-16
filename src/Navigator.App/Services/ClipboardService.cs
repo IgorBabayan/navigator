@@ -9,7 +9,7 @@ namespace Navigator.App.Services;
 /// File clipboard. Copy/cut/paste between Navigator windows uses an in-process list (exact paths, cut state).
 /// The paths are also placed on the OS clipboard as text so they can be pasted into other applications.
 /// Files copied in other applications (Explorer, a Remote Desktop session) are read from the OS clipboard through
-/// <see cref="ISystemFileClipboard"/>; on Linux and macOS that is not implemented yet (docs/KNOWN_ISSUES.md).
+/// <see cref="ISystemFileClipboard"/>; on Linux that is not implemented yet (docs/KNOWN_ISSUES.md).
 /// </summary>
 internal sealed class ClipboardService(WindowService windows, ISystemFileClipboard system) : IClipboardService
 {

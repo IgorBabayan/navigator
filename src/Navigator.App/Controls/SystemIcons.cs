@@ -19,7 +19,7 @@ internal static class SystemIcons
     private static readonly Dictionary<(string Key, int Size), Bitmap?> Cache = [];
     private static readonly Dictionary<(string Key, int Size), List<WeakReference<IconView>>> Pending = [];
 
-    /// <summary>Template icons (SF Symbols, "-symbolic" theme icons): drawn as a mask filled with the text color.</summary>
+    /// <summary>Template icons ("-symbolic" theme icons): drawn as a mask filled with the text color.</summary>
     private static readonly Dictionary<Bitmap, IBrush> Masks = [];
     private static ISystemIconProvider? _provider;
 

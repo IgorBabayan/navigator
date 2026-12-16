@@ -9,7 +9,7 @@ namespace Navigator.Platform.ItemActions;
 /// <summary>
 /// Copies a font into the user's own font folder; nothing already installed is replaced. Windows also registers it
 /// (HKCU font list, as Explorer's per-user "Install" does) and tells running applications; Linux refreshes the
-/// fontconfig cache for that folder; macOS picks fonts in ~/Library/Fonts up by itself.
+/// fontconfig cache for that folder.
 /// </summary>
 public abstract class UserFontInstaller : IFontInstaller
 {
@@ -126,13 +126,4 @@ public sealed class LinuxFontInstaller : UserFontInstaller
             await ProcessRunner.RunAsync(cache, ["-f", Path.GetDirectoryName(installedPath)!], input: null, TimeSpan.FromSeconds(60), cancellationToken).ConfigureAwait(false);
         return true;
     }
-}
-
-[SupportedOSPlatform("macos")]
-public sealed class MacFontInstaller : UserFontInstaller
-{
-    protected override string FontDirectory
-        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Fonts");
-
-    protected override Task<bool> RegisterAsync(string installedPath, FontFileInfo info, CancellationToken cancellationToken) => Task.FromResult(true);
 }

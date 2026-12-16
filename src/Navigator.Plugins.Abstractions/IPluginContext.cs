@@ -23,7 +23,7 @@ public interface IPluginContext
 
     /// <summary>
     /// Secrets that must survive a restart (e.g. OAuth refresh tokens), kept by the operating system's credential store
-    /// (Windows DPAPI, macOS Keychain, Secret Service on Linux) and scoped to this plugin (plugin API 1.2).
+    /// (Windows DPAPI, Secret Service on Linux) and scoped to this plugin (plugin API 1.2).
     /// </summary>
     IPluginSecretStore Secrets { get; }
 
@@ -75,7 +75,7 @@ public interface IPluginLog
 
 /// <summary>
 /// A plugin's persistent secrets. Values are never written to disk in plain text and never logged. Every method may be
-/// called from any thread; calls may start a short helper process (macOS, Linux), so call them off the UI thread.
+/// called from any thread; calls may start a short helper process (Linux), so call them off the UI thread.
 /// </summary>
 public interface IPluginSecretStore
 {

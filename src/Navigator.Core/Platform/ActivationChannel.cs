@@ -19,7 +19,7 @@ public static class ActivationChannel
     private const byte Acknowledge = (byte)'K';
     private const byte Open = (byte)'O';
     private const int MaxPayload = 64 * 1024;
-    private const int MaxSocketPath = 100; // sun_path is 104 bytes on macOS, 108 on Linux
+    private const int MaxSocketPath = 100; // sun_path is 108 bytes on Linux
 
     /// <summary>The socket path for a cache folder (a short temp path when the folder's path is too long for a socket).</summary>
     public static string SocketPath(AppDirectories directories)

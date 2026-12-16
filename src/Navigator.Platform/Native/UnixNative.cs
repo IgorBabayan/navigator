@@ -6,13 +6,9 @@ namespace Navigator.Platform.Native;
 internal static partial class UnixNative
 {
     private const string LinuxLibc = "libc.so.6";
-    private const string MacLibc = "/usr/lib/libSystem.dylib";
 
     [LibraryImport(LinuxLibc, EntryPoint = "getuid")]
     private static partial uint GetUidLinux();
-
-    [LibraryImport(MacLibc, EntryPoint = "getuid")]
-    private static partial uint GetUidMac();
 
     [LibraryImport(LinuxLibc, EntryPoint = "kill")]
     private static partial int KillLinux(int processId, int signal);
@@ -28,8 +24,6 @@ internal static partial class UnixNative
     {
         if (OperatingSystem.IsLinux())
             return GetUidLinux();
-        if (OperatingSystem.IsMacOS())
-            return GetUidMac();
         throw new PlatformNotSupportedException();
     }
 }

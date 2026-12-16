@@ -14,11 +14,11 @@ namespace Navigator.Platform.Preview;
 /// <item>QuickLook (QL-Win): its per-user named pipe, the same "Toggle"/"Switch" messages its Explorer plugin sends.</item>
 /// <item>Seer: WM_COPYDATA to its hidden window.</item>
 /// <item>PowerToys Peek: PowerToys.Peek.UI.exe with the file as argument (PowerToys 0.9x and later).</item>
-/// <item>macOS: <c>qlmanage -p</c> (Quick Look); Linux: GNOME Sushi over D-Bus.</item>
+/// <item>Linux: GNOME Sushi over D-Bus.</item>
 /// </list>
 /// Detection is cached for a few seconds: pressing the space bar repeatedly never scans the process list each time.
 /// </summary>
-public sealed partial class QuickLookService : IQuickLookService, IDisposable
+public sealed partial class QuickLookService : IQuickLookService
 {
     private static readonly TimeSpan DetectionLifetime = TimeSpan.FromSeconds(5);
     private const int SeerInvoke = 5000;
@@ -27,7 +27,6 @@ public sealed partial class QuickLookService : IQuickLookService, IDisposable
     private IReadOnlyList<QuickLookProvider> _available = [];
     private QuickLookProvider? _automatic;
     private long _detectedAt = long.MinValue;
-    private Process? _macPreview;
 
     public IReadOnlyList<QuickLookProvider> GetAvailableProviders()
     {
@@ -47,7 +46,6 @@ public sealed partial class QuickLookService : IQuickLookService, IDisposable
             QuickLookProvider.QuickLook when OperatingSystem.IsWindows() => SendQuickLookAsync("QuickLook.App.PipeMessages.Toggle", path, cancellationToken),
             QuickLookProvider.Seer when OperatingSystem.IsWindows() => Task.FromResult(SendSeer(path)),
             QuickLookProvider.PowerToysPeek when OperatingSystem.IsWindows() => Task.FromResult(PeekExecutable() is { } peek && ProcessRunner.Start(peek, [path])),
-            QuickLookProvider.System when OperatingSystem.IsMacOS() => Task.FromResult(ToggleMacQuickLook(path)),
             QuickLookProvider.System when OperatingSystem.IsLinux() => ShowSushiAsync(path, cancellationToken),
             _ => Task.FromResult(false),
         };
@@ -56,7 +54,6 @@ public sealed partial class QuickLookService : IQuickLookService, IDisposable
         => provider switch
         {
             QuickLookProvider.QuickLook when OperatingSystem.IsWindows() => SendQuickLookAsync("QuickLook.App.PipeMessages.Switch", path, cancellationToken),
-            QuickLookProvider.System when OperatingSystem.IsMacOS() && IsMacPreviewOpen => Task.FromResult(ToggleMacQuickLook(path, restart: true)),
             _ => Task.FromResult(false),
         };
 
@@ -90,11 +87,6 @@ public sealed partial class QuickLookService : IQuickLookService, IDisposable
                 : seerRunning ? QuickLookProvider.Seer
                 : peekRunning ? QuickLookProvider.PowerToysPeek
                 : null;
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            available.Add(QuickLookProvider.System);
-            automatic = QuickLookProvider.System;
         }
         else if (OperatingSystem.IsLinux() && IsSushiInstalled())
         {
@@ -191,64 +183,6 @@ public sealed partial class QuickLookService : IQuickLookService, IDisposable
         return null;
     }
 
-    // ── macOS Quick Look ────────────────────────────────────────
-
-    private bool IsMacPreviewOpen
-    {
-        get
-        {
-            lock (_gate)
-                return _macPreview is { HasExited: false };
-        }
-    }
-
-    /// <summary>qlmanage shows one preview window per process: a second press closes it, a selection change replaces it.</summary>
-    private bool ToggleMacQuickLook(string path, bool restart = false)
-    {
-        lock (_gate)
-        {
-            if (_macPreview is { } running)
-            {
-                var wasOpen = !running.HasExited;
-                Kill(running);
-                _macPreview = null;
-                if (wasOpen && !restart)
-                    return true;
-            }
-
-            try
-            {
-                var info = new ProcessStartInfo("/usr/bin/qlmanage") { UseShellExecute = false, CreateNoWindow = true };
-                info.ArgumentList.Add("-p");
-                info.ArgumentList.Add(path);
-                var process = Process.Start(info);
-                if (process is null)
-                    return false;
-                _macPreview = process;
-                return true;
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
-            {
-                return false;
-            }
-        }
-    }
-
-    private static void Kill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-                process.Kill();
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            // Already gone.
-        }
-
-        process.Dispose();
-    }
-
     // ── GNOME Sushi ─────────────────────────────────────────────
 
     private static bool IsSushiInstalled()
@@ -269,15 +203,5 @@ public sealed partial class QuickLookService : IQuickLookService, IDisposable
              "org.gnome.NautilusPreviewer.ShowFile", "string:" + uri, "int32:0", "boolean:true"],
             TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
         return result is { ExitCode: 0 };
-    }
-
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            if (_macPreview is { } process)
-                Kill(process);
-            _macPreview = null;
-        }
     }
 }

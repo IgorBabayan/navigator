@@ -6,7 +6,7 @@ namespace Navigator.Core.Monitoring;
 public static class DirectoryChangeNames
 {
     /// <summary>
-    /// Every name the batch touches, once per item. On case-insensitive volumes (Windows, macOS) a case-only rename
+    /// Every name the batch touches, once per item. On case-insensitive volumes (Windows) a case-only rename
     /// arrives as "deleted logo.png" + "created Logo.png": both spell the same item, so they collapse into one name, spelled
     /// as the file system spells it now (<paramref name="nameOnDisk"/>, asked only for such names). Without this the old
     /// spelling was re-read as a second, ghost row of the same file until the folder was refreshed.

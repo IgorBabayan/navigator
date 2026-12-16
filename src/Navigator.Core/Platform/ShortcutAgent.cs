@@ -111,7 +111,7 @@ public sealed class ShortcutAgentFiles(AppDirectories directories)
     }
 }
 
-/// <summary>Starts a command when the user signs in to the OS (Windows Run key, XDG autostart, macOS LaunchAgent).</summary>
+/// <summary>Starts a command when the user signs in to the OS (Windows Run key, XDG autostart).</summary>
 public interface ILoginItemService
 {
     bool IsSupported { get; }

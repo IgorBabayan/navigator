@@ -24,7 +24,6 @@ public sealed class PlatformInfo : IPlatformInfo
         var osPart = os switch
         {
             OperatingSystemKind.Windows => "win",
-            OperatingSystemKind.MacOS => "osx",
             _ => "linux",
         };
 

@@ -12,7 +12,7 @@ namespace Navigator.App.Services;
 /// Keeps the global "open Navigator" shortcut (<see cref="CommandRegistry.ActivateAppId"/>) working as Settings asks.
 /// Only the first assigned gesture is used. Three ways, chosen per platform and setting:
 /// <list type="bullet">
-/// <item><b>Agent</b> (Settings → General → "Works when Navigator isn't running", Windows, macOS, Linux on X11): a tiny
+/// <item><b>Agent</b> (Settings → General → "Works when Navigator isn't running", Windows, Linux on X11): a tiny
 /// background process (<see cref="ShortcutAgentHost"/>) started at sign-in holds the key and activates or starts
 /// Navigator. The app itself then registers nothing; the agent reaches it through the <see cref="ActivationChannel"/>.</item>
 /// <item><b>Desktop</b> (GNOME on Wayland, where apps cannot grab keys): a GNOME custom shortcut runs
@@ -61,7 +61,7 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
 
     public event EventHandler? Changed;
 
-    /// <summary>Must be called on the UI thread (macOS registers on the main run loop).</summary>
+    /// <summary>Must be called on the UI thread.</summary>
     public void Start()
     {
         if (_started || _disposed)
@@ -114,7 +114,7 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
     {
         if (_disposed)
             return;
-        var gestures = CommandRegistry.GesturesFor(CommandRegistry.ActivateAppId, _settings.Current, OperatingSystem.IsMacOS());
+        var gestures = CommandRegistry.GesturesFor(CommandRegistry.ActivateAppId, _settings.Current);
         var gesture = gestures.Count > 0 ? gestures[0] : null;
         var whenClosed = _settings.Current.General.GlobalShortcutWhenClosed;
         if (!force && _applied is { } applied && string.Equals(applied.Gesture, gesture, StringComparison.OrdinalIgnoreCase) && applied.WhenClosed == whenClosed)
@@ -322,6 +322,6 @@ internal sealed class GlobalHotkeyController : IGlobalHotkeyStatus, IDisposable
             _windows.OpenFolders(folders);
     }
 
-    // Called on the hotkey thread (Windows, X11) or the main thread (macOS).
+    // Called on the hotkey thread (Windows, X11).
     private void OnPressed() => Dispatcher.UIThread.Post(Activate);
 }

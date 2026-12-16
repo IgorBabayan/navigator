@@ -39,15 +39,12 @@ public sealed class UpdaterTests
             ("Navigator-1.2.0-win-x64-portable.zip", "win-x64", AssetKinds.Portable),
             ("Navigator-1.2.0-win-arm64-setup.exe", "win-arm64", AssetKinds.Installer),
             ("Navigator-1.2.0-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage),
-            ("Navigator-1.2.0-linux-x64.tar.gz", "linux-x64", AssetKinds.Portable),
-            ("Navigator-1.2.0-osx-arm64.zip", "osx-arm64", AssetKinds.AppArchive),
-            ("Navigator-1.2.0-osx-arm64.dmg", "osx-arm64", AssetKinds.DiskImage));
+            ("Navigator-1.2.0-linux-x64.tar.gz", "linux-x64", AssetKinds.Portable));
 
         Assert.AreEqual("Navigator-1.2.0-win-arm64-setup.exe", UpdateAssetSelector.Select(manifest, "win-arm64", InstallationKind.WindowsInstaller)?.Name);
         Assert.AreEqual("Navigator-1.2.0-win-x64-portable.zip", UpdateAssetSelector.Select(manifest, "win-x64", InstallationKind.WindowsPortable)?.Name);
         Assert.AreEqual("Navigator-1.2.0-linux-x64.AppImage", UpdateAssetSelector.Select(manifest, "linux-x64", InstallationKind.LinuxAppImage)?.Name);
         Assert.AreEqual("Navigator-1.2.0-linux-x64.tar.gz", UpdateAssetSelector.Select(manifest, "linux-x64", InstallationKind.LinuxPortable)?.Name);
-        Assert.AreEqual("Navigator-1.2.0-osx-arm64.zip", UpdateAssetSelector.Select(manifest, "osx-arm64", InstallationKind.MacAppBundle)?.Name);
         Assert.IsNull(UpdateAssetSelector.Select(manifest, "linux-arm64", InstallationKind.LinuxAppImage));
         Assert.IsNull(UpdateAssetSelector.Select(manifest, "linux-x64", InstallationKind.LinuxPackageManaged));
     }
@@ -83,7 +80,6 @@ public sealed class UpdaterTests
         var appImage = temp.CreateFile("Navigator.AppImage");
         Assert.AreEqual(InstallationKind.LinuxAppImage, InstallationDetector.Detect(configured, OperatingSystemKind.Linux, temp.Path, k => k == "APPIMAGE" ? appImage : null));
         Assert.AreEqual(InstallationKind.LinuxPackageManaged, InstallationDetector.Detect(configured, OperatingSystemKind.Linux, "/usr/lib/navigator", NoEnv));
-        Assert.AreEqual("/Applications/Navigator.app", InstallationDetector.GetMacBundle("/Applications/Navigator.app/Contents/MacOS/"));
     }
 
     [TestMethod]
@@ -327,8 +323,6 @@ public sealed class ReleaseToolTests
     [DataRow("Navigator-1.0.0-win-arm64-portable.zip", "win-arm64", AssetKinds.Portable)]
     [DataRow("Navigator-1.0.0-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage)]
     [DataRow("Navigator-1.0.0-linux-arm64.tar.gz", "linux-arm64", AssetKinds.Portable)]
-    [DataRow("Navigator-1.0.0-osx-arm64.zip", "osx-arm64", AssetKinds.AppArchive)]
-    [DataRow("Navigator-1.0.0-osx-x64.dmg", "osx-x64", AssetKinds.DiskImage)]
     public void ClassifyAsset_RecognisesPackages(string name, string rid, string kind)
         => Assert.AreEqual((rid, kind), ReleaseLogic.ClassifyAsset(name, "1.0.0"));
 
@@ -338,6 +332,8 @@ public sealed class ReleaseToolTests
         Assert.IsNull(ReleaseLogic.ClassifyAsset("SHA256SUMS.txt", "1.0.0"));
         Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-0.9.0-win-x64-setup.exe", "1.0.0"));
         Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-win-x64.zip", "1.0.0"));
+        Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-osx-arm64.zip", "1.0.0"), "macOS packages are no longer published");
+        Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-osx-x64.dmg", "1.0.0"), "macOS packages are no longer published");
     }
 
     [TestMethod]
@@ -356,7 +352,7 @@ public sealed class ReleaseToolTests
         Assert.AreEqual(2, manifest.Assets.Count);
         Assert.AreEqual(0, (await ReleaseLogic.VerifyAsync(manifest, temp.Path, ["linux-x64", "win-x64"])).Count);
 
-        var missingRid = await ReleaseLogic.VerifyAsync(manifest, temp.Path, ["osx-arm64"]);
+        var missingRid = await ReleaseLogic.VerifyAsync(manifest, temp.Path, ["linux-arm64"]);
         Assert.AreEqual(1, missingRid.Count);
 
         File.AppendAllText(temp.Combine("Navigator-1.0.0-win-x64-setup.exe"), "tampered");

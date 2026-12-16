@@ -100,7 +100,7 @@ public sealed class PaneServices(
     /// <summary>Folder decorators of plugins (columns, icon badges, status bar segments) and their change notices.</summary>
     public global::Navigator.Presentation.Plugins.FolderDecorationHub Decorations { get; } = new(plugins);
 
-    /// <summary>External previewers the space bar can hand the selection to (QuickLook, Seer, Peek, macOS Quick Look…).</summary>
+    /// <summary>External previewers the space bar can hand the selection to (QuickLook, Seer, Peek, Sushi…).</summary>
     public IQuickLookService QuickLook { get; } = quickLook;
 
     /// <summary>Plays audio files in the preview pane and the Quick Look window.</summary>

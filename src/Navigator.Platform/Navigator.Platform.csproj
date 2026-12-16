@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Windows, Linux and macOS implementations of the Core platform interfaces.
+    Windows and Linux implementations of the Core platform interfaces.
     One assembly on purpose: fewer assembly loads at startup; each implementation is guarded with
     OperatingSystem.IsXxx() and [SupportedOSPlatform] and selected at runtime by PlatformServices.
   -->

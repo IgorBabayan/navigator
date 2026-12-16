@@ -254,7 +254,7 @@ public sealed class FileOperationService
     }
 
     /// <summary>
-    /// "logo.png" → "Logo.png". Moved in one step first: Windows and macOS rename to another spelling of the same name
+    /// "logo.png" → "Logo.png". Moved in one step first: Windows renames to another spelling of the same name
     /// directly, so the item never carries another name, not even for a moment. Only when the system refuses does it go
     /// through a hidden temporary name, which keeps the item's extension and is never listed (".navigator-partial"). On a
     /// case-sensitive volume where "Logo.png" is a different item, the rename is refused as "already exists".

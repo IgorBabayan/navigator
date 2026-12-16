@@ -309,26 +309,6 @@ internal abstract class ProcessThumbnailer : IPlatformThumbnailer, IDisposable
     protected abstract Task<string?> GenerateAsync(string path, int pixelSize, string folder, TimeSpan timeout, CancellationToken cancellationToken);
 }
 
-/// <summary>macOS Quick Look thumbnails (<c>qlmanage -t</c>): every type Finder can preview, including iWork and Office.</summary>
-[SupportedOSPlatform("macos")]
-internal sealed class MacQuickLookThumbnailer : ProcessThumbnailer
-{
-    public override bool IsSupported => true;
-
-    public override bool CanThumbnail(string extension)
-        => ThumbnailTypes.Video.Contains(extension) || ThumbnailTypes.Documents.Contains(extension) || ThumbnailTypes.Pictures.Contains(extension) || ThumbnailTypes.Audio.Contains(extension);
-
-    protected override async Task<string?> GenerateAsync(string path, int pixelSize, string folder, TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        var result = await ProcessRunner.RunCapturingAsync("/usr/bin/qlmanage",
-            ["-t", "-s", pixelSize.ToString(System.Globalization.CultureInfo.InvariantCulture), "-o", folder, path], timeout, cancellationToken).ConfigureAwait(false);
-        if (result is null)
-            return null;
-        var output = Path.Combine(folder, Path.GetFileName(path) + ".png");
-        return File.Exists(output) ? output : Directory.EnumerateFiles(folder, "*.png").FirstOrDefault();
-    }
-}
-
 /// <summary>
 /// Linux: the freedesktop.org shared thumbnail cache first (thumbnails the desktop's file manager already made, checked
 /// against the file's modification time), then poppler's pdftoppm for PDFs and ffmpegthumbnailer/ffmpeg for videos

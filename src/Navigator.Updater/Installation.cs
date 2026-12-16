@@ -15,10 +15,6 @@ public enum InstallationKind
 
     /// <summary>Installed by apt/dnf/pacman: the package manager owns the files; we only notify.</summary>
     LinuxPackageManaged,
-    MacAppBundle,
-
-    /// <summary>A bundle in a location the user cannot write (e.g. /Applications without admin rights).</summary>
-    MacAppBundleReadOnly,
 }
 
 /// <summary>Build-time configuration baked into release builds by CI (AssemblyMetadata attributes).</summary>
@@ -69,39 +65,8 @@ public static class InstallationDetector
                     ? InstallationKind.LinuxPackageManaged
                     : InstallationKind.Development;
 
-            case OperatingSystemKind.MacOS:
-            {
-                var bundle = GetMacBundle(directory);
-                if (bundle is null || bundle.StartsWith("/Volumes/", StringComparison.Ordinal))
-                    return InstallationKind.Development; // running from the DMG or a publish folder
-                return IsWritable(Path.GetDirectoryName(bundle)!) ? InstallationKind.MacAppBundle : InstallationKind.MacAppBundleReadOnly;
-            }
-
             default:
                 return InstallationKind.Development;
-        }
-    }
-
-    /// <summary>".../Navigator.app/Contents/MacOS" → ".../Navigator.app".</summary>
-    public static string? GetMacBundle(string baseDirectory)
-    {
-        var macOs = new DirectoryInfo(baseDirectory.TrimEnd('/'));
-        var bundle = macOs.Parent?.Parent;
-        return macOs.Name == "MacOS" && macOs.Parent?.Name == "Contents" && bundle?.Extension == ".app" ? bundle.FullName : null;
-    }
-
-    private static bool IsWritable(string directory)
-    {
-        try
-        {
-            var probe = Path.Combine(directory, $".navigator-write-test-{Guid.NewGuid():N}");
-            File.WriteAllBytes(probe, []);
-            File.Delete(probe);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
         }
     }
 }
@@ -117,7 +82,6 @@ public static class UpdateAssetSelector
             InstallationKind.WindowsPortable => (AssetKinds.Portable, ".zip"),
             InstallationKind.LinuxAppImage => (AssetKinds.AppImage, ".AppImage"),
             InstallationKind.LinuxPortable => (AssetKinds.Portable, ".tar.gz"),
-            InstallationKind.MacAppBundle => (AssetKinds.AppArchive, ".zip"),
             _ => (null, null),
         };
 
@@ -133,5 +97,5 @@ public static class UpdateAssetSelector
 
     public static bool SupportsSelfUpdate(InstallationKind kind)
         => kind is InstallationKind.WindowsInstaller or InstallationKind.WindowsPortable or InstallationKind.LinuxAppImage
-            or InstallationKind.LinuxPortable or InstallationKind.MacAppBundle;
+            or InstallationKind.LinuxPortable;
 }

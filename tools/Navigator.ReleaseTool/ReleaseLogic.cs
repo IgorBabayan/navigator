@@ -70,7 +70,7 @@ public static partial class ReleaseLogic
         return set.Contains("release:major") ? VersionBump.Major : set.Contains("release:minor") ? VersionBump.Minor : VersionBump.Patch;
     }
 
-    [GeneratedRegex(@"^Navigator-(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(?<rid>(?:win|linux|osx)-(?:x64|arm64))(?<suffix>-setup\.exe|-portable\.zip|\.AppImage|\.tar\.gz|\.dmg|\.zip)$")]
+    [GeneratedRegex(@"^Navigator-(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(?<rid>(?:win|linux)-(?:x64|arm64))(?<suffix>-setup\.exe|-portable\.zip|\.AppImage|\.tar\.gz)$")]
     private static partial Regex AssetNamePattern();
 
     /// <summary>Classifies a release file by its name. Returns null for files that are not installable packages.</summary>
@@ -87,8 +87,6 @@ public static partial class ReleaseLogic
             "-portable.zip" => AssetKinds.Portable,
             ".AppImage" => AssetKinds.AppImage,
             ".tar.gz" => AssetKinds.Portable,
-            ".dmg" => AssetKinds.DiskImage,
-            ".zip" when rid.StartsWith("osx-", StringComparison.Ordinal) => AssetKinds.AppArchive,
             _ => null,
         };
 

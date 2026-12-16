@@ -4,11 +4,10 @@ namespace Navigator.Core.Platform;
 
 /// <summary>
 /// How each operating system draws one command icon: a glyph of the Windows icon font (Segoe Fluent Icons / Segoe MDL2
-/// Assets — only code points both fonts share), freedesktop icon theme names (most wanted first, the recolorable
-/// "-symbolic" variant ahead of the full-color one) and an SF Symbol (macOS 11+). Any of them may be missing: that
-/// system then draws Navigator's own icon.
+/// Assets — only code points both fonts share) and freedesktop icon theme names (most wanted first, the recolorable
+/// "-symbolic" variant ahead of the full-color one). Either may be missing: that system then draws Navigator's own icon.
 /// </summary>
-public sealed record OsCommandIcon(char? WindowsGlyph, string? MacSymbol, string[] FreedesktopNames);
+public sealed record OsCommandIcon(char? WindowsGlyph, string[] FreedesktopNames);
 
 /// <summary>
 /// The command icons the operating system can draw in place of Navigator's own, keyed by the names menus and toolbars
@@ -30,9 +29,6 @@ public static class OsCommandIcons
     /// <summary>The Windows icon-font glyph for a key, or null.</summary>
     public static char? WindowsGlyph(string? key) => Find(key)?.WindowsGlyph;
 
-    /// <summary>The SF Symbol name for a key, or null.</summary>
-    public static string? MacSymbol(string? key) => Find(key)?.MacSymbol;
-
     /// <summary>freedesktop icon names for a key, most wanted first; empty when the icon theme has nothing to offer.</summary>
     public static string[] FreedesktopNames(string? key) => Find(key)?.FreedesktopNames ?? [];
 
@@ -43,7 +39,6 @@ public static class OsCommandIcons
     public static bool HasPicture(string? key, OperatingSystemKind os) => Find(key) is { } icon && os switch
     {
         OperatingSystemKind.Windows => icon.WindowsGlyph is not null,
-        OperatingSystemKind.MacOS => icon.MacSymbol is not null,
         OperatingSystemKind.Linux => icon.FreedesktopNames.Length > 0,
         _ => false,
     };
@@ -65,68 +60,68 @@ public static class OsCommandIcons
             return result;
         }
 
-        void Add(string key, char? windows, string? mac, string[] freedesktop) => map[key] = new OsCommandIcon(windows, mac, freedesktop);
+        void Add(string key, char? windows, string[] freedesktop) => map[key] = new OsCommandIcon(windows, freedesktop);
 
-        // ── Toolbar commands (File Explorer's command bar, Finder's toolbar) ──
-        Add("New", '', "plus.circle", ["list-add-symbolic", "document-new-symbolic", "list-add", "document-new"]); // AddTo
-        Add("Cut", '', "scissors", Theme("edit-cut"));
-        Add("Copy", '', "doc.on.doc", Theme("edit-copy"));
-        Add("Paste", '', "doc.on.clipboard", Theme("edit-paste"));
-        Add("Rename", '', "pencil", ["edit-rename-symbolic", "document-edit-symbolic", "edit-rename", "document-edit"]);
-        Add("Delete", '', "trash", ["edit-delete-symbolic", "user-trash-symbolic", "edit-delete"]);
-        Add("Trash", '', "trash", Theme("user-trash"));
-        Add("Share", '', "square.and.arrow.up", ["emblem-shared-symbolic", "document-send-symbolic", "emblem-shared"]);
-        Add("Sort", '', "arrow.up.arrow.down", ["view-sort-ascending-symbolic", "view-sort-symbolic", "view-sort-ascending"]);
-        Add("Group", '', "square.grid.3x1.below.line.grid.1x2", ["view-group-symbolic", "view-list-tree-symbolic", "view-group"]);
-        Add("Layout", '', "list.bullet", ["view-list-details-symbolic", "view-list-symbolic", "view-list-details"]); // BulletedList: Explorer's "View"
-        Add("More", '', "ellipsis.circle", ["view-more-symbolic", "open-menu-symbolic", "view-more-horizontal-symbolic", "application-menu"]);
-        Add("Properties", '', "info.circle", Theme("document-properties")); // Info
-        Add("Info", '', "info.circle", Theme("dialog-information"));
-        Add("Download", '', "arrow.down.circle", ["folder-download-symbolic", "download-symbolic"]);
-        Add("Upload", '', "arrow.up.circle", ["document-send-symbolic", "upload-symbolic"]);
+        // ── Toolbar commands (File Explorer's command bar) ──
+        Add("New", '', ["list-add-symbolic", "document-new-symbolic", "list-add", "document-new"]); // AddTo
+        Add("Cut", '', Theme("edit-cut"));
+        Add("Copy", '', Theme("edit-copy"));
+        Add("Paste", '', Theme("edit-paste"));
+        Add("Rename", '', ["edit-rename-symbolic", "document-edit-symbolic", "edit-rename", "document-edit"]);
+        Add("Delete", '', ["edit-delete-symbolic", "user-trash-symbolic", "edit-delete"]);
+        Add("Trash", '', Theme("user-trash"));
+        Add("Share", '', ["emblem-shared-symbolic", "document-send-symbolic", "emblem-shared"]);
+        Add("Sort", '', ["view-sort-ascending-symbolic", "view-sort-symbolic", "view-sort-ascending"]);
+        Add("Group", '', ["view-group-symbolic", "view-list-tree-symbolic", "view-group"]);
+        Add("Layout", '', ["view-list-details-symbolic", "view-list-symbolic", "view-list-details"]); // BulletedList: Explorer's "View"
+        Add("More", '', ["view-more-symbolic", "open-menu-symbolic", "view-more-horizontal-symbolic", "application-menu"]);
+        Add("Properties", '', Theme("document-properties")); // Info
+        Add("Info", '', Theme("dialog-information"));
+        Add("Download", '', ["folder-download-symbolic", "download-symbolic"]);
+        Add("Upload", '', ["document-send-symbolic", "upload-symbolic"]);
 
         // ── Menu commands ──
-        Add("Add", '', "plus", Theme("list-add"));
-        Add("TabPlus", null, "plus.square.on.square", Theme("tab-new"));
-        Add("Window", '', "macwindow", Theme("window-new")); // OpenInNewWindow
-        Add("OpenInNew", '', "arrow.up.right.square", Theme("window-new"));
-        Add("OpenWith", '', "arrow.up.right.square", Theme("document-open"));
-        Add("Back", '', "arrow.left", Theme("go-previous"));
-        Add("Forward", '', "arrow.right", Theme("go-next"));
-        Add("Up", '', "arrow.up", Theme("go-up"));
-        Add("ArrowDown", '', "arrow.down", Theme("go-down"));
-        Add("ChevronLeft", '', "chevron.left", Theme("go-previous"));
-        Add("ChevronRight", '', "chevron.right", Theme("go-next"));
-        Add("Refresh", '', "arrow.clockwise", Theme("view-refresh"));
-        Add("History", '', "clock.arrow.circlepath", Theme("document-open-recent"));
-        Add("Home", '', "house", Theme("go-home"));
-        Add("Search", '', "magnifyingglass", ["edit-find-symbolic", "system-search-symbolic", "edit-find", "system-search"]);
-        Add("Undo", '', "arrow.uturn.backward", Theme("edit-undo"));
-        Add("Redo", '', "arrow.uturn.forward", Theme("edit-redo"));
-        Add("SelectAll", '', "checkmark.circle", Theme("edit-select-all"));
-        Add("SelectionOff", '', "circle.slash", Theme("edit-clear"));
-        Add("Check", '', "checkmark", Theme("object-select"));
-        Add("Close", '', "xmark", Theme("window-close"));
-        Add("Pin", '', "pin", Theme("view-pin"));
-        Add("Unpin", '', "pin.slash", []);
-        Add("Tag", '', "tag", []);
-        Add("FolderAdd", '', "folder.badge.plus", Theme("folder-new"));
-        Add("Shortcut", '', "link", Theme("insert-link"));
-        Add("SendTo", '', "paperplane", Theme("document-send"));
-        Add("ContentSave", '', "square.and.arrow.down", Theme("document-save"));
-        Add("Terminal", '', "terminal", Theme("utilities-terminal")); // CommandPrompt
-        Add("Settings", '', "gearshape", ["preferences-system-symbolic", "emblem-system-symbolic", "preferences-system"]);
-        Add("Keyboard", '', "keyboard", Theme("input-keyboard"));
-        Add("MapNetworkDrive", '', "network", Theme("network-server")); // MapDrive
-        Add("LanDisconnect", '', null, Theme("network-offline")); // DisconnectDrive
-        Add("Eject", null, "eject", Theme("media-eject"));
-        Add("Shield", '', "lock.shield", Theme("security-high"));
-        Add("UserSwitch", '', "person.2", Theme("system-switch-user")); // SwitchUser
-        Add("Hidden", '', "eye.slash", ["view-conceal-symbolic", "view-hidden-symbolic", "view-hidden"]); // Hide
-        Add("Play", '', "play", Theme("media-playback-start"));
-        Add("Pause", '', "pause", Theme("media-playback-pause"));
-        Add("Warning", '', "exclamationmark.triangle", Theme("dialog-warning"));
-        Add("Error", '', "xmark.octagon", Theme("dialog-error"));
+        Add("Add", '', Theme("list-add"));
+        Add("TabPlus", null, Theme("tab-new"));
+        Add("Window", '', Theme("window-new")); // OpenInNewWindow
+        Add("OpenInNew", '', Theme("window-new"));
+        Add("OpenWith", '', Theme("document-open"));
+        Add("Back", '', Theme("go-previous"));
+        Add("Forward", '', Theme("go-next"));
+        Add("Up", '', Theme("go-up"));
+        Add("ArrowDown", '', Theme("go-down"));
+        Add("ChevronLeft", '', Theme("go-previous"));
+        Add("ChevronRight", '', Theme("go-next"));
+        Add("Refresh", '', Theme("view-refresh"));
+        Add("History", '', Theme("document-open-recent"));
+        Add("Home", '', Theme("go-home"));
+        Add("Search", '', ["edit-find-symbolic", "system-search-symbolic", "edit-find", "system-search"]);
+        Add("Undo", '', Theme("edit-undo"));
+        Add("Redo", '', Theme("edit-redo"));
+        Add("SelectAll", '', Theme("edit-select-all"));
+        Add("SelectionOff", '', Theme("edit-clear"));
+        Add("Check", '', Theme("object-select"));
+        Add("Close", '', Theme("window-close"));
+        Add("Pin", '', Theme("view-pin"));
+        Add("Unpin", '', []);
+        Add("Tag", '', []);
+        Add("FolderAdd", '', Theme("folder-new"));
+        Add("Shortcut", '', Theme("insert-link"));
+        Add("SendTo", '', Theme("document-send"));
+        Add("ContentSave", '', Theme("document-save"));
+        Add("Terminal", '', Theme("utilities-terminal")); // CommandPrompt
+        Add("Settings", '', ["preferences-system-symbolic", "emblem-system-symbolic", "preferences-system"]);
+        Add("Keyboard", '', Theme("input-keyboard"));
+        Add("MapNetworkDrive", '', Theme("network-server")); // MapDrive
+        Add("LanDisconnect", '', Theme("network-offline")); // DisconnectDrive
+        Add("Eject", null, Theme("media-eject"));
+        Add("Shield", '', Theme("security-high"));
+        Add("UserSwitch", '', Theme("system-switch-user")); // SwitchUser
+        Add("Hidden", '', ["view-conceal-symbolic", "view-hidden-symbolic", "view-hidden"]); // Hide
+        Add("Play", '', Theme("media-playback-start"));
+        Add("Pause", '', Theme("media-playback-pause"));
+        Add("Warning", '', Theme("dialog-warning"));
+        Add("Error", '', Theme("dialog-error"));
 
         return map.ToFrozenDictionary(StringComparer.Ordinal);
     }

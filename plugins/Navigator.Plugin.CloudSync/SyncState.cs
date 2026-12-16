@@ -8,7 +8,7 @@ internal enum SyncState
 {
     None,
 
-    /// <summary>A placeholder: the content is downloaded when opened (Windows "Available when online", macOS dataless).</summary>
+    /// <summary>A placeholder: the content is downloaded when opened (Windows "Available when online").</summary>
     OnlineOnly,
 
     /// <summary>Downloaded; may be freed again by the client.</summary>
@@ -39,25 +39,19 @@ internal enum SyncState
 /// <summary>
 /// Sync state of listed items. On Windows it comes for free with the listing: the Cloud Files placeholder attributes
 /// (<c>FILE_ATTRIBUTE_PINNED</c>, <c>UNPINNED</c>, <c>RECALL_ON_OPEN</c>, <c>RECALL_ON_DATA_ACCESS</c>, <c>OFFLINE</c>)
-/// are part of every directory entry. On macOS one <c>lstat</c> per item tells File Provider placeholders apart
-/// (<c>SF_DATALESS</c>). Elsewhere a file in a sync folder is simply a local copy.
+/// are part of every directory entry. Elsewhere a file in a sync folder is simply a local copy.
 /// </summary>
-internal static partial class SyncStates
+internal static class SyncStates
 {
     private const int Offline = 0x1000;
     private const int RecallOnOpen = 0x40000;
     private const int Pinned = 0x80000;
     private const int RecallOnDataAccess = 0x400000;
-    private const uint DatalessFlag = 0x40000000; // SF_DATALESS
 
     public static SyncState Of(FileEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (OperatingSystem.IsWindows())
-            return FromWindowsAttributes((int)entry.Attributes);
-        if (OperatingSystem.IsMacOS())
-            return IsDataless(entry.FullPath) ? SyncState.OnlineOnly : SyncState.Local;
-        return SyncState.Local;
+        return OperatingSystem.IsWindows() ? FromWindowsAttributes((int)entry.Attributes) : SyncState.Local;
     }
 
     internal static SyncState FromWindowsAttributes(int attributes)
@@ -88,25 +82,6 @@ internal static partial class SyncStates
     /// <summary>States that end without any change to the file itself, so nothing but asking again reveals it.</summary>
     internal static bool IsUnsettled(SyncState state)
         => state is SyncState.SyncPending or SyncState.Syncing or SyncState.Downloading or SyncState.Error or SyncState.Warning;
-
-    // ── macOS: struct stat (64-bit inodes) is 144 bytes on x64 and arm64; st_flags is at offset 116 ──
-
-    private const int StatSize = 144;
-    private const int FlagsOffset = 116;
-
-    private static unsafe bool IsDataless(string path)
-    {
-        var buffer = stackalloc byte[StatSize];
-        var result = RuntimeInformation.ProcessArchitecture == Architecture.X64 ? LStatX64(path, buffer) : LStat(path, buffer);
-        return result == 0 && (*(uint*)(buffer + FlagsOffset) & DatalessFlag) != 0;
-    }
-
-    [LibraryImport("libc", EntryPoint = "lstat", StringMarshalling = StringMarshalling.Utf8)]
-    private static unsafe partial int LStat(string path, byte* buffer);
-
-    /// <summary>Intel Macs: the plain symbol is the legacy 32-bit-inode layout.</summary>
-    [LibraryImport("libc", EntryPoint = "lstat$INODE64", StringMarshalling = StringMarshalling.Utf8)]
-    private static unsafe partial int LStatX64(string path, byte* buffer);
 }
 
 /// <summary>Windows helpers.</summary>

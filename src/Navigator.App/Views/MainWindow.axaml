@@ -43,7 +43,7 @@
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
       <!-- ── Title bar with tabs ───────────────────────────── -->
       <Grid x:Name="TitleBar" Grid.Row="0" Height="{StaticResource Size.TitleBar}" ColumnDefinitions="Auto,*,Auto" Background="Transparent">
-        <Border x:Name="LeftCaptionInset" Grid.Column="0" Width="8" />
+        <Border Grid.Column="0" Width="8" />
         <!-- Tabs share one width (Size.TabWidth) and shrink equally to Size.TabMinWidth when the strip is full;
              the new-tab button follows the last tab and the rest of the row stays a window drag area. -->
         <DockPanel Grid.Column="1" HorizontalAlignment="Left">
@@ -89,7 +89,8 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </DockPanel>
-        <Border x:Name="RightCaptionInset" Grid.Column="2" Width="140" />
+        <!-- Room for the native caption buttons. -->
+        <Border Grid.Column="2" Width="140" />
       </Grid>
 
       <!-- ── Navigation toolbar: back/forward/up/refresh, omnibar, search ──
@@ -216,7 +217,7 @@
         </Grid.ContextMenu>
         <StackPanel x:Name="CommandBar" Orientation="Horizontal" Spacing="2">
           <!-- Icons: OsGlyph draws the operating system's own picture (Explorer's icon font on Windows, the icon theme on
-               Linux, SF Symbols on macOS); Kind is the Material fallback. -->
+               Linux); Kind is the Material fallback. -->
           <!-- "New" builds its menu when clicked: Folder, File, Shortcut and the document types the system registers. -->
           <Button x:Name="NewButton" Classes="subtle" IsEnabled="{Binding ActivePane.CanCreateFolders}" ToolTip.Tip="{c:Tr Command.New}" Click="OnNewMenuClick">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

@@ -122,7 +122,7 @@ public sealed class ShortcutAgentTests
         Assert.IsNull(ShortcutText.Accelerator(new HotkeyGesture(HotkeyModifiers.Control, "LaunchMail")));
 
         // The default shortcut must be expressible on GNOME.
-        var gesture = CommandRegistry.GesturesFor(CommandRegistry.ActivateAppId, new AppSettings(), isMac: false)[0];
+        var gesture = CommandRegistry.GesturesFor(CommandRegistry.ActivateAppId, new AppSettings())[0];
         Assert.IsTrue(HotkeyGesture.TryParse(gesture, out var parsed));
         Assert.IsNotNull(ShortcutText.Accelerator(parsed));
     }

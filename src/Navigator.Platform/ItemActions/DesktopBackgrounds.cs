@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using Navigator.Core.Platform;
-using Navigator.Platform.Native;
 
 namespace Navigator.Platform.ItemActions;
 
@@ -196,33 +195,4 @@ public sealed class LinuxDesktopBackground(IPlatformInfo platform) : IDesktopBac
 
         return Desktop.Unknown;
     }
-}
-
-/// <summary>macOS: NSWorkspace sets the desktop picture of every screen (no Automation permission needed). No lock screen API.</summary>
-[SupportedOSPlatform("macos")]
-public sealed class MacDesktopBackground : IDesktopBackgroundService
-{
-    public bool CanSetWallpaper => true;
-
-    public bool CanSetLockScreen => false;
-
-    public Task<bool> SetWallpaperAsync(string imagePath, CancellationToken cancellationToken = default) => Task.Run(() =>
-    {
-        using var pool = MacObjC.Pool();
-        var workspace = MacObjC.Send(MacObjC.Class("NSWorkspace"), MacObjC.Selector("sharedWorkspace"));
-        var screens = MacObjC.Send(MacObjC.Class("NSScreen"), MacObjC.Selector("screens"));
-        var options = MacObjC.Send(MacObjC.Class("NSDictionary"), MacObjC.Selector("dictionary"));
-        var url = MacObjC.FileUrl(Path.GetFullPath(imagePath));
-        if (workspace == 0 || screens == 0 || url == 0)
-            return false;
-
-        var set = MacObjC.Selector("setDesktopImageURL:forScreen:options:error:");
-        var count = MacObjC.Count(screens);
-        var done = count > 0;
-        for (nuint i = 0; i < count; i++)
-            done &= MacObjC.SendBool(workspace, set, url, MacObjC.At(screens, i), options, 0) != 0;
-        return done;
-    }, cancellationToken);
-
-    public Task<bool> SetLockScreenAsync(string imagePath, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }

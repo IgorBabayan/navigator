@@ -3,7 +3,7 @@ using Navigator.Core.Settings;
 namespace Navigator.Presentation.Commands;
 
 /// <summary>
-/// A user-invocable action with its default key gestures ("Primary" = Ctrl on Windows/Linux, Cmd on macOS).
+/// A user-invocable action with its default key gestures ("Primary" = Ctrl).
 /// A global command's gesture is registered with the OS and works while any application has focus; it is not offered
 /// in the command palette or handled by the window's key handler.
 /// </summary>
@@ -11,7 +11,7 @@ public sealed record AppCommandInfo(string Id, string NameKey, IReadOnlyList<str
 
 /// <summary>
 /// The catalog of commands shown in the command palette and in Settings → Keyboard shortcuts.
-/// Gestures use Avalonia's KeyGesture syntax; "Primary" is resolved per platform.
+/// Gestures use Avalonia's KeyGesture syntax; "Primary" is resolved to Ctrl.
 /// </summary>
 public static class CommandRegistry
 {
@@ -69,7 +69,7 @@ public static class CommandRegistry
         new("item.invertSelection", "Command.InvertSelection", ["Primary+I"], "Items"),
         new("item.clearSelection", "Command.ClearSelection", ["Primary+Shift+A"], "Items"),
         new("item.properties", "Command.Properties", ["Alt+Enter"], "Items"),
-        // Like Finder and Explorer with PowerToys Peek. Only handled while the file list has focus (see MainWindow).
+        // Like Explorer with PowerToys Peek. Only handled while the file list has focus (see MainWindow).
         new("item.quickLook", "Command.QuickLook", ["Space"], "Items"),
         new("item.compress", "Command.Compress", [], "Items"),
         new("item.extract", "Command.Extract", ["Primary+Shift+E"], "Items"),
@@ -133,9 +133,9 @@ public static class CommandRegistry
 
     /// <summary>
     /// Effective gestures for a command in canonical form (parseable by Avalonia's KeyGesture, "Primary" resolved to
-    /// Ctrl or Cmd): user overrides from settings, else the defaults. Invalid stored gestures are skipped.
+    /// Ctrl): user overrides from settings, else the defaults. Invalid stored gestures are skipped.
     /// </summary>
-    public static IReadOnlyList<string> GesturesFor(string id, AppSettings settings, bool isMac)
+    public static IReadOnlyList<string> GesturesFor(string id, AppSettings settings)
     {
         var gestures = settings.KeyBindings.TryGetValue(id, out var custom) ? custom : Find(id)?.DefaultGestures ?? [];
         if (gestures.Count == 0)
@@ -143,27 +143,27 @@ public static class CommandRegistry
         var result = new List<string>(gestures.Count);
         foreach (var gesture in gestures)
         {
-            if (NormalizeGesture(gesture, isMac) is { } normalized)
-                result.Add(ResolvePrimary(normalized, isMac));
+            if (NormalizeGesture(gesture) is { } normalized)
+                result.Add(ResolvePrimary(normalized));
         }
 
         return result;
     }
 
     /// <summary>Default gestures of a command in canonical storage form (with "Primary").</summary>
-    public static IReadOnlyList<string> NormalizedDefaults(string id, bool isMac)
-        => Find(id) is { } command ? [.. command.DefaultGestures.Select(g => NormalizeGesture(g, isMac)).OfType<string>()] : [];
+    public static IReadOnlyList<string> NormalizedDefaults(string id)
+        => Find(id) is { } command ? [.. command.DefaultGestures.Select(g => NormalizeGesture(g)).OfType<string>()] : [];
 
-    public static string ResolvePrimary(string gesture, bool isMac)
-        => gesture.Replace("Primary", isMac ? "Cmd" : "Ctrl", StringComparison.Ordinal);
+    public static string ResolvePrimary(string gesture)
+        => gesture.Replace("Primary", "Ctrl", StringComparison.Ordinal);
 
     /// <summary>
-    /// Converts user-typed or recorded text ("ctrl + shift + 1", "Cmd+,", "Alt+Left") to the canonical storage form
-    /// ("Primary+Shift+D1"): modifiers in a fixed order, the platform's main modifier stored as "Primary" so settings
-    /// stay portable between Windows/Linux and macOS, and key aliases mapped to Avalonia key names.
+    /// Converts user-typed or recorded text ("ctrl + shift + 1", "Win+E", "Alt+Left") to the canonical storage form
+    /// ("Primary+Shift+D1"): modifiers in a fixed order, Ctrl stored as "Primary" (the form existing
+    /// settings files use), and key aliases mapped to Avalonia key names.
     /// Returns null when the text is not a valid gesture (no key, two keys, unknown modifier, bare number).
     /// </summary>
-    public static string? NormalizeGesture(string? text, bool isMac)
+    public static string? NormalizeGesture(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
             return null;
@@ -181,7 +181,7 @@ public static class CommandRegistry
             return "OemPlus";
         }
 
-        bool primary = false, ctrl = false, shift = false, alt = false, meta = false;
+        bool primary = false, shift = false, alt = false, meta = false;
         string? key = trailingPlus;
         foreach (var raw in trimmed.Split('+', StringSplitOptions.TrimEntries))
         {
@@ -189,21 +189,16 @@ public static class CommandRegistry
                 return null;
             switch (raw.ToLowerInvariant())
             {
-                case "primary":
+                case "primary" or "ctrl" or "control":
                     primary = true;
                     continue;
-                case "ctrl" or "control":
-                    ctrl |= isMac;
-                    primary |= !isMac;
-                    continue;
-                case "cmd" or "command" or "meta" or "win" or "super":
-                    primary |= isMac;
-                    meta |= !isMac;
+                case "meta" or "win" or "super":
+                    meta = true;
                     continue;
                 case "shift":
                     shift = true;
                     continue;
-                case "alt" or "option" or "opt":
+                case "alt":
                     alt = true;
                     continue;
             }
@@ -229,8 +224,6 @@ public static class CommandRegistry
         var builder = new System.Text.StringBuilder(32);
         if (primary)
             builder.Append("Primary+");
-        if (ctrl)
-            builder.Append("Ctrl+");
         if (shift)
             builder.Append("Shift+");
         if (alt)
@@ -251,8 +244,8 @@ public static class CommandRegistry
     }
 
     /// <summary>Finds commands whose gestures collide (for warnings in the shortcut editor).</summary>
-    public static IReadOnlyList<(string Gesture, IReadOnlyList<string> CommandIds)> FindConflicts(AppSettings settings, bool isMac)
-        => [.. All.SelectMany(c => GesturesFor(c.Id, settings, isMac).Select(g => (Gesture: g, c.Id)))
+    public static IReadOnlyList<(string Gesture, IReadOnlyList<string> CommandIds)> FindConflicts(AppSettings settings)
+        => [.. All.SelectMany(c => GesturesFor(c.Id, settings).Select(g => (Gesture: g, c.Id)))
             .GroupBy(x => x.Gesture, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1)
             .Select(g => (g.Key, (IReadOnlyList<string>)[.. g.Select(x => x.Id)]))];

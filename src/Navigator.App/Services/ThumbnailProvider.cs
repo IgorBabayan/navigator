@@ -28,7 +28,7 @@ namespace Navigator.App.Services;
 /// </para>
 /// <para>
 /// Videos, PDFs, documents and audio files get their picture from, in order: what the file embeds (album art, the
-/// thumbnail Office/OpenDocument save in the package), then the platform thumbnailer (Windows shell, macOS Quick Look,
+/// thumbnail Office/OpenDocument save in the package), then the platform thumbnailer (Windows shell,
 /// poppler/ffmpeg on Linux). Those are expensive to make, so every result — including "there is none" as an empty
 /// entry — goes to the disk cache, and rows only ask for them in icon and tile layouts (64 px and up).
 /// </para>

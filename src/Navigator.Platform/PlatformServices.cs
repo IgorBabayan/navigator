@@ -21,8 +21,6 @@ public static class PlatformServices
     {
         if (OperatingSystem.IsWindows())
             return new WindowsRecycleBin();
-        if (OperatingSystem.IsMacOS())
-            return new MacTrash();
         if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
             return new FreedesktopTrash();
         return new UnsupportedTrash();
@@ -44,8 +42,6 @@ public static class PlatformServices
         ArgumentNullException.ThrowIfNull(platform);
         if (OperatingSystem.IsWindows())
             return new WindowsDesktopBackground();
-        if (OperatingSystem.IsMacOS())
-            return new MacDesktopBackground();
         if (OperatingSystem.IsLinux())
             return new LinuxDesktopBackground(platform);
         return UnsupportedItemActions.Instance;
@@ -56,15 +52,13 @@ public static class PlatformServices
     {
         if (OperatingSystem.IsWindows())
             return new WindowsFontInstaller();
-        if (OperatingSystem.IsMacOS())
-            return new MacFontInstaller();
         if (OperatingSystem.IsLinux())
             return new LinuxFontInstaller();
         return UnsupportedItemActions.Instance;
     }
 
     /// <summary>Mounting disk images, ejecting drives, mapping and disconnecting network drives.</summary>
-    /// <summary>Format, Disk Cleanup, Optimize and BitLocker (Windows); GNOME Disks and the usage analyzer (Linux); Disk Utility (macOS).</summary>
+    /// <summary>Format, Disk Cleanup, Optimize and BitLocker (Windows); GNOME Disks and the usage analyzer (Linux).</summary>
     public static IDriveTools CreateDriveTools() => CreateSystemTools() as IDriveTools ?? UnsupportedSystemTools.Instance;
 
     /// <summary>Print (every platform with a print system) and Pin to Start (Windows).</summary>
@@ -76,8 +70,6 @@ public static class PlatformServices
             return new SystemTools.WindowsSystemTools();
         if (OperatingSystem.IsLinux())
             return new SystemTools.LinuxSystemTools();
-        if (OperatingSystem.IsMacOS())
-            return new SystemTools.MacSystemTools();
         return UnsupportedSystemTools.Instance;
     }
 
@@ -85,18 +77,14 @@ public static class PlatformServices
     {
         if (OperatingSystem.IsWindows())
             return new WindowsDriveService();
-        if (OperatingSystem.IsMacOS())
-            return new MacDriveService();
         if (OperatingSystem.IsLinux())
             return new LinuxDriveService();
         return UnsupportedItemActions.Instance;
     }
 
-    /// <summary>"Share" targets on macOS and Linux; Windows shares through the shell's own verb (see the pane menus).</summary>
+    /// <summary>"Share" targets on Linux; Windows shares through the shell's own verb (see the pane menus).</summary>
     public static IShareService CreateShareService()
     {
-        if (OperatingSystem.IsMacOS())
-            return new MacShareService();
         if (OperatingSystem.IsLinux())
             return new LinuxShareService();
         return UnsupportedItemActions.Instance;
@@ -106,8 +94,6 @@ public static class PlatformServices
     {
         if (OperatingSystem.IsWindows())
             return new WindowsFileLauncher();
-        if (OperatingSystem.IsMacOS())
-            return new MacFileLauncher();
         if (OperatingSystem.IsLinux())
             return new LinuxFileLauncher();
         throw new PlatformNotSupportedException();
@@ -116,7 +102,7 @@ public static class PlatformServices
     /// <summary>OS-drawn icons for the sidebar and Home (Windows shell); elsewhere Navigator's own icons are kept.</summary>
     /// <summary>
     /// Icons the OS draws for file types, folders and drives: Windows shell image lists, the Linux desktop's icon theme
-    /// (GIO + gdk-pixbuf, when installed), macOS NSWorkspace. Elsewhere Navigator keeps its own icons.
+    /// (GIO + gdk-pixbuf, when installed). Elsewhere Navigator keeps its own icons.
     /// </summary>
     public static ISystemIconProvider CreateSystemIcons(IPlatformInfo platform, IKnownFolderProvider? knownFolders = null)
     {
@@ -125,8 +111,6 @@ public static class PlatformServices
             return new WindowsShellIcons();
         if (OperatingSystem.IsLinux())
             return new FreedesktopIcons(platform, knownFolders);
-        if (OperatingSystem.IsMacOS())
-            return new MacWorkspaceIcons(knownFolders);
         return new UnsupportedSystemIcons();
     }
 
@@ -151,15 +135,12 @@ public static class PlatformServices
 
     /// <summary>
     /// The OS credential store for secrets that must survive a restart (OAuth refresh tokens of cloud plugins).
-    /// <paramref name="directory"/> holds the DPAPI-encrypted files on Windows; other platforms keep secrets in the
-    /// Keychain or the Secret Service.
+    /// <paramref name="directory"/> holds the DPAPI-encrypted files on Windows; Linux keeps secrets in the Secret Service.
     /// </summary>
     public static ISecretStore CreateSecretStore(string directory)
     {
         if (OperatingSystem.IsWindows())
             return new WindowsDpapiSecretStore(directory);
-        if (OperatingSystem.IsMacOS())
-            return new MacKeychainSecretStore();
         if (OperatingSystem.IsLinux())
             return new SecretServiceStore();
         return new UnsupportedSecretStore();
@@ -170,8 +151,6 @@ public static class PlatformServices
     {
         if (OperatingSystem.IsWindows())
             return new WindowsLoginItem();
-        if (OperatingSystem.IsMacOS())
-            return new MacLoginItem();
         if (OperatingSystem.IsLinux())
             return new XdgLoginItem();
         return new UnsupportedLoginItem();
@@ -188,13 +167,13 @@ public static class PlatformServices
     }
 
     /// <summary>
-    /// True where a background process can hold a system-wide shortcut: Windows, macOS, and Linux sessions on X11.
+    /// True where a background process can hold a system-wide shortcut: Windows, and Linux sessions on X11.
     /// Under Wayland no client may grab keys; there the desktop's own shortcut settings are used instead.
     /// </summary>
     public static bool SupportsShortcutAgent(IPlatformInfo platform)
     {
         ArgumentNullException.ThrowIfNull(platform);
-        return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        return OperatingSystem.IsWindows()
                || (OperatingSystem.IsLinux() && !platform.IsWaylandSession && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")));
     }
 
@@ -216,29 +195,25 @@ public static class PlatformServices
         ArgumentNullException.ThrowIfNull(platform);
         if (OperatingSystem.IsWindows())
             return new WindowsGlobalHotkey();
-        if (OperatingSystem.IsMacOS())
-            return new MacGlobalHotkey();
         if (OperatingSystem.IsLinux() && !platform.IsWaylandSession && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")))
             return new X11GlobalHotkey();
         return new UnsupportedGlobalHotkey();
     }
 
-    /// <summary>External previewers for the space bar (QuickLook, Seer, PowerToys Peek; Quick Look on macOS; Sushi on Linux).</summary>
+    /// <summary>External previewers for the space bar (QuickLook, Seer, PowerToys Peek; Sushi on Linux).</summary>
     public static IQuickLookService CreateQuickLook() => new QuickLookService();
 
-    /// <summary>Thumbnails of videos, PDFs and documents: Windows shell handlers, macOS Quick Look, freedesktop cache + poppler/ffmpeg.</summary>
+    /// <summary>Thumbnails of videos, PDFs and documents: Windows shell handlers, freedesktop cache + poppler/ffmpeg.</summary>
     public static IPlatformThumbnailer CreateThumbnailer()
     {
         if (OperatingSystem.IsWindows())
             return new WindowsShellThumbnailer();
-        if (OperatingSystem.IsMacOS())
-            return new MacQuickLookThumbnailer();
         if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
             return new FreedesktopThumbnailer();
         return new UnsupportedThumbnailer();
     }
 
-    /// <summary>Audio playback for the preview pane: MCI on Windows, afplay on macOS, ffplay/mpv/gst-play/paplay on Linux.</summary>
+    /// <summary>Audio playback for the preview pane: MCI on Windows, ffplay/mpv/gst-play/paplay on Linux.</summary>
     public static IAudioPreviewPlayer CreateAudioPlayer()
     {
         if (OperatingSystem.IsWindows())
@@ -247,13 +222,11 @@ public static class PlatformServices
         return player.IsSupported ? player : new UnsupportedAudioPlayer();
     }
 
-    /// <summary>Digital signatures: WinVerifyTrust (Windows), codesign/pkgutil (macOS), Authenticode decoding elsewhere.</summary>
+    /// <summary>Digital signatures: WinVerifyTrust (Windows), Authenticode decoding elsewhere.</summary>
     public static ISignatureVerifier CreateSignatureVerifier()
     {
         if (OperatingSystem.IsWindows())
             return new WindowsSignatureVerifier();
-        if (OperatingSystem.IsMacOS())
-            return new MacSignatureVerifier();
         return new DecodingSignatureVerifier();
     }
 
@@ -266,8 +239,6 @@ public static class PlatformServices
     {
         if (OperatingSystem.IsWindows())
             return new WindowsItemAttributeService();
-        if (OperatingSystem.IsMacOS())
-            return new MacItemAttributeService();
         if (OperatingSystem.IsLinux())
             return new LinuxItemAttributeService();
         return PortableItemAttributeService.Instance;
@@ -286,8 +257,6 @@ public static class PlatformServices
     {
         if (OperatingSystem.IsWindows())
             return new WindowsFolderIconService();
-        if (OperatingSystem.IsMacOS())
-            return new MacFolderIconService();
         if (OperatingSystem.IsLinux())
         {
             var linux = new LinuxFolderIconService();

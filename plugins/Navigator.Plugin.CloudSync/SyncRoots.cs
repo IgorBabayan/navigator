@@ -36,7 +36,6 @@ internal sealed record SyncRootSources(string Home, string? AppData, string? Loc
 /// <item>Windows: every Cloud Files sync root registered for the user (OneDrive, Dropbox, iCloud, Google Drive, Box,
 /// Nextcloud… — SyncRootManager in the registry), plus OneDrive's environment variables, Dropbox's info.json and
 /// iCloud Drive's classic folder.</item>
-/// <item>macOS: File Provider folders in ~/Library/CloudStorage, iCloud Drive, Dropbox.</item>
 /// <item>Linux: Dropbox, the OneDrive client (abraunegg), Nextcloud.</item>
 /// </list>
 /// The answer is cached for half a minute; folders that do not exist are left out.
@@ -44,7 +43,7 @@ internal sealed record SyncRootSources(string Home, string? AppData, string? Loc
 internal sealed class SyncRootLocator(SyncRootSources? sources = null)
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(30);
-    internal static readonly StringComparer PathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly Lock _gate = new();
     private IReadOnlyList<SyncRoot> _roots = [];
@@ -124,22 +123,6 @@ internal sealed class SyncRootLocator(SyncRootSources? sources = null)
                         AddDropbox(System.IO.Path.Combine(folder, "Dropbox", "info.json"), Add);
                 }
             }
-            else if (OperatingSystem.IsMacOS())
-            {
-                var storage = System.IO.Path.Combine(sources.Home, "Library", "CloudStorage");
-                if (Directory.Exists(storage))
-                {
-                    foreach (var folder in Directory.EnumerateDirectories(storage).Order(StringComparer.Ordinal))
-                    {
-                        var (provider, name) = DescribeCloudStorageFolder(System.IO.Path.GetFileName(folder));
-                        Add(folder, provider, name);
-                    }
-                }
-
-                Add(System.IO.Path.Combine(sources.Home, "Library", "Mobile Documents", "com~apple~CloudDocs"), CloudProvider.ICloud, "iCloud Drive");
-                AddDropbox(System.IO.Path.Combine(sources.Home, ".dropbox", "info.json"), Add);
-                AddNextcloud(System.IO.Path.Combine(sources.Home, "Library", "Preferences", "Nextcloud", "nextcloud.cfg"), Add);
-            }
             else
             {
                 AddDropbox(System.IO.Path.Combine(sources.Home, ".dropbox", "info.json"), Add);
@@ -154,26 +137,6 @@ internal sealed class SyncRootLocator(SyncRootSources? sources = null)
         }
 
         return [.. found.OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
-    }
-
-    /// <summary>"OneDrive-Personal", "OneDrive-Contoso", "Dropbox", "GoogleDrive-me@example.com", "Box-Box"…</summary>
-    internal static (CloudProvider Provider, string Name) DescribeCloudStorageFolder(string folder)
-    {
-        var dash = folder.IndexOf('-', StringComparison.Ordinal);
-        var vendor = dash < 0 ? folder : folder[..dash];
-        var account = dash < 0 ? null : folder[(dash + 1)..];
-        var provider = ProviderOf(vendor);
-        var label = provider switch
-        {
-            CloudProvider.OneDrive => "OneDrive",
-            CloudProvider.Dropbox => "Dropbox",
-            CloudProvider.GoogleDrive => "Google Drive",
-            CloudProvider.Box => "Box",
-            CloudProvider.ICloud => "iCloud Drive",
-            CloudProvider.Nextcloud => "Nextcloud",
-            _ => vendor,
-        };
-        return (provider, account is { Length: > 0 } && !string.Equals(account, vendor, StringComparison.OrdinalIgnoreCase) ? $"{label} - {account}" : label);
     }
 
     internal static CloudProvider ProviderOf(string vendor)

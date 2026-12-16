@@ -39,7 +39,7 @@ public sealed partial class PaneViewModel
     /// <summary>More than this many files are not printed from one click (Explorer stops at 15 too).</summary>
     internal const int MaxFilesToPrint = 15;
 
-    /// <summary>Shares the selection with the <see cref="ShareTarget"/> given as parameter (macOS, Linux).</summary>
+    /// <summary>Shares the selection with the <see cref="ShareTarget"/> given as parameter (Linux).</summary>
     public IAsyncRelayCommand<ShareTarget> ShareWithCommand { get; private set; } = null!;
 
     private ItemActionServices Actions => _services.ItemActions;
@@ -295,7 +295,7 @@ public sealed partial class PaneViewModel
         await _services.Dialogs.ShowMessageAsync(_services.Localizer["Command.Share"], _services.Localizer["Error.ShareUnavailable"]).ConfigureAwait(true);
     }
 
-    /// <summary>Asked when the sub-menu opens; on macOS the service list must be read on the UI thread, so no await precedes it.</summary>
+    /// <summary>Asked when the sub-menu opens.</summary>
     private async Task<IReadOnlyList<MenuEntry>> ShareTargetEntriesAsync(string[] paths, CancellationToken cancellationToken)
     {
         IReadOnlyList<ShareTarget> targets;

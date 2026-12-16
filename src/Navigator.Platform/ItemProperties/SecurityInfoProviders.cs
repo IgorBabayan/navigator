@@ -7,8 +7,8 @@ using Navigator.Core.Platform;
 namespace Navigator.Platform.ItemProperties;
 
 /// <summary>
-/// Unix (Linux, macOS): owner, group and mode, plus extended ACL entries when the system has them — getfacl on Linux
-/// (when the acl tools are installed), "ls -led" on macOS. The tools only run when the Security tab is opened.
+/// Linux: owner, group and mode, plus extended ACL entries from getfacl when the acl tools are installed. The tools only
+/// run when the Security tab is opened.
 /// </summary>
 public sealed class UnixSecurityInfoProvider(IFileOwnershipProvider ownership) : ISecurityInfoProvider
 {
@@ -44,17 +44,6 @@ public sealed class UnixSecurityInfoProvider(IFileOwnershipProvider ownership) :
             var output = await ProcessRunner.RunForOutputAsync(_getfacl, ["--omit-header", "--absolute-names", "--skip-base", path], Timeout, cancellationToken).ConfigureAwait(false);
             if (output is not null)
                 extended.AddRange(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => !l.StartsWith('#')));
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            var output = await ProcessRunner.RunForOutputAsync("/bin/ls", ["-led", path], Timeout, cancellationToken).ConfigureAwait(false);
-            if (output is not null)
-            {
-                // ACL entries follow the listing line as " 0: group:everyone deny delete".
-                extended.AddRange(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Skip(1)
-                    .Where(l => l.Length > 2 && char.IsAsciiDigit(l[0])));
-            }
         }
 
         return new SecurityInfo(owner, group, [], mode, extended);

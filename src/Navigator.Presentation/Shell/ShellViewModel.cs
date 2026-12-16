@@ -581,7 +581,6 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         PaletteEntries.Clear();
         if (!_isCommandPaletteOpen)
             return;
-        var isMac = OperatingSystem.IsMacOS();
         foreach (var command in CommandRegistry.All)
         {
             if (command.IsGlobal)
@@ -589,7 +588,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             var name = _services.Localizer[command.NameKey];
             if (_paletteFilter.Length > 0 && !name.Contains(_paletteFilter, StringComparison.CurrentCultureIgnoreCase))
                 continue;
-            var gestures = CommandRegistry.GesturesFor(command.Id, _services.Settings.Current, isMac);
+            var gestures = CommandRegistry.GesturesFor(command.Id, _services.Settings.Current);
             var gesture = gestures.Count > 0 ? CommandRegistry.FormatForDisplay(gestures[0]) : string.Empty;
             PaletteEntries.Add(new PaletteEntry(command.Id, name, gesture));
         }
@@ -649,8 +648,8 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         => new(_services, PreviewViewModel.QuickLookImageSize, TimeSpan.FromMilliseconds(40));
 
     /// <summary>
-    /// Opens or closes the preview of the focused item. External previewers (QuickLook, Seer, PowerToys Peek, macOS
-    /// Quick Look, Sushi) get the file when chosen — or, with "Automatic", when one is running; Navigator's own window is
+    /// Opens or closes the preview of the focused item. External previewers (QuickLook, Seer, PowerToys Peek,
+    /// Sushi) get the file when chosen — or, with "Automatic", when one is running; Navigator's own window is
     /// used otherwise and whenever the external one cannot be reached.
     /// </summary>
     public async Task ToggleQuickLookAsync()
@@ -686,7 +685,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         IsQuickLookOpen = true;
     }
 
-    /// <summary>Selection moved while an external previewer shows a file: it follows, like it does in Explorer/Finder.</summary>
+    /// <summary>Selection moved while an external previewer shows a file: it follows, like it does in Explorer.</summary>
     private void OnActiveSelectionChanged(object? sender, EventArgs e)
     {
         if (_externalQuickLook is not { } provider || sender is not PaneViewModel pane || pane.Selection.SelectedItems is not [{ Entry.IsRemote: false } item])

@@ -115,45 +115,6 @@ internal sealed partial class WindowsItemAttributeService : IItemAttributeServic
     private static unsafe partial bool GetDiskFreeSpaceW(string rootPath, uint* sectorsPerCluster, uint* bytesPerSector, uint* freeClusters, uint* totalClusters);
 }
 
-/// <summary>
-/// macOS: read-only and hidden (the Finder's hidden flag); size on disk from <c>stat</c>; the download mark is the
-/// com.apple.quarantine attribute, which "Unblock" removes with <c>xattr</c>.
-/// </summary>
-[SupportedOSPlatform("macos")]
-internal sealed class MacItemAttributeService : IItemAttributeService
-{
-    private const string Quarantine = "com.apple.quarantine";
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
-
-    public EditableAttributes GetEditable(string path)
-        => EditableAttributes.Hidden | (Directory.Exists(path) ? EditableAttributes.None : EditableAttributes.ReadOnly);
-
-    /// <summary>APFS and HFS+ allocate in 4 KB blocks.</summary>
-    public Task<long?> GetAllocationUnitAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult<long?>(4096);
-
-    public async Task<long?> GetAllocatedSizeAsync(string file, CancellationToken cancellationToken = default)
-    {
-        var output = await ProcessRunner.RunForOutputAsync("/usr/bin/stat", ["-f", "%b", file], Timeout, cancellationToken).ConfigureAwait(false);
-        return UnixStat.ParseBlocks(output, blockSize: 512);
-    }
-
-    public Task SetCompressedAsync(string path, bool compressed, CancellationToken cancellationToken = default) => throw new PlatformNotSupportedException();
-
-    public Task SetEncryptedAsync(string path, bool encrypted, CancellationToken cancellationToken = default) => throw new PlatformNotSupportedException();
-
-    public async Task<DownloadMark?> GetDownloadMarkAsync(string file, CancellationToken cancellationToken = default)
-    {
-        var result = await ProcessRunner.RunCapturingAsync("/usr/bin/xattr", ["-p", Quarantine, file], Timeout, cancellationToken).ConfigureAwait(false);
-        return result is { ExitCode: 0 } found ? ZoneIdentifier.ParseQuarantine(found.Output) : null;
-    }
-
-    public async Task<bool> RemoveDownloadMarkAsync(string file, CancellationToken cancellationToken = default)
-    {
-        await ProcessRunner.RunCapturingAsync("/usr/bin/xattr", ["-d", Quarantine, file], Timeout, cancellationToken).ConfigureAwait(false);
-        return await GetDownloadMarkAsync(file, cancellationToken).ConfigureAwait(false) is null;
-    }
-}
-
 /// <summary>Linux: read-only (the write permission bits); size on disk and block size from GNU <c>stat</c>. No download marks.</summary>
 [SupportedOSPlatform("linux")]
 internal sealed class LinuxItemAttributeService : IItemAttributeService
@@ -171,7 +132,7 @@ internal sealed class LinuxItemAttributeService : IItemAttributeService
     public async Task<long?> GetAllocatedSizeAsync(string file, CancellationToken cancellationToken = default)
     {
         var output = await ProcessRunner.RunForOutputAsync("stat", ["-c", "%b %B", file], Timeout, cancellationToken).ConfigureAwait(false);
-        return UnixStat.ParseBlocks(output, blockSize: null);
+        return UnixStat.ParseBlocks(output);
     }
 
     public Task SetCompressedAsync(string path, bool compressed, CancellationToken cancellationToken = default) => throw new PlatformNotSupportedException();
@@ -186,15 +147,14 @@ internal sealed class LinuxItemAttributeService : IItemAttributeService
 /// <summary>Parses <c>stat</c> block counts.</summary>
 internal static class UnixStat
 {
-    /// <summary>"8" (with a known block size) or "8 512" (blocks and block size) → bytes; null when unreadable.</summary>
-    public static long? ParseBlocks(string? output, long? blockSize)
+    /// <summary>"8 512" (blocks and block size) → bytes; null when unreadable.</summary>
+    public static long? ParseBlocks(string? output)
     {
         var parts = output?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts is not { Length: > 0 } || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var blocks))
-            return null;
-        var size = blockSize;
-        if (size is null && parts.Length > 1 && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var stated))
-            size = stated;
-        return size is > 0 ? blocks * size : null;
+        return parts is { Length: > 1 }
+            && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var blocks)
+            && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0
+            ? blocks * size
+            : null;
     }
 }

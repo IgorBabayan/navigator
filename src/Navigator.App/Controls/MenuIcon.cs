@@ -7,7 +7,7 @@ namespace Navigator.App.Controls;
 /// <c>c:MenuIcon.Kind="Tag"</c> on a <see cref="MenuItem"/> gives it a 16 px <see cref="IconView"/> icon (an
 /// <see cref="IconCatalog"/> key or any Material icon name) without the verbose <c>MenuItem.Icon</c> element syntax.
 /// Every menu icon is drawn the way the operating system draws that command where it has a picture for it (Windows' icon
-/// font, the Linux icon theme, SF Symbols on macOS — see <see cref="Navigator.Core.Platform.OsCommandIcons"/>), and as
+/// font, the Linux icon theme — see <see cref="Navigator.Core.Platform.OsCommandIcons"/>), and as
 /// Navigator's own icon everywhere else, including while the OS picture loads.
 /// </summary>
 public sealed class MenuIcon : AvaloniaObject

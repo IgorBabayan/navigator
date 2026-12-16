@@ -90,7 +90,7 @@ internal sealed partial class WindowsMciAudioPlayer : IAudioPreviewPlayer, IDisp
 }
 
 /// <summary>
-/// macOS and Linux: a command-line player (afplay; ffplay, mpv, gst-play-1.0 or paplay), started without a window and
+/// Linux: a command-line player (ffplay, mpv, gst-play-1.0 or paplay), started without a window and
 /// killed on stop. Only one plays at a time.
 /// </summary>
 internal sealed class ProcessAudioPlayer : IAudioPreviewPlayer, IDisposable
@@ -101,12 +101,6 @@ internal sealed class ProcessAudioPlayer : IAudioPreviewPlayer, IDisposable
 
     public ProcessAudioPlayer()
     {
-        if (OperatingSystem.IsMacOS() && File.Exists("/usr/bin/afplay"))
-        {
-            _player = ("/usr/bin/afplay", static path => [path], static _ => true);
-            return;
-        }
-
         if (ProcessRunner.FindOnPath("ffplay") is { } ffplay)
             _player = (ffplay, static path => ["-nodisp", "-autoexit", "-loglevel", "quiet", path], static _ => true);
         else if (ProcessRunner.FindOnPath("mpv") is { } mpv)

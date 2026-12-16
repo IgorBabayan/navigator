@@ -194,7 +194,7 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
         {
             try
             {
-                row.InputGesture = KeyGesture.Parse(keys.Replace("Cmd", "Meta", StringComparison.Ordinal));
+                row.InputGesture = KeyGesture.Parse(keys);
             }
             catch (ArgumentException unparsable)
             {
@@ -280,7 +280,7 @@ internal sealed class PaneMenuView(PaneServices services, ILogger logger)
     {
         if (commandId is null)
             return null;
-        var gestures = CommandRegistry.GesturesFor(commandId, services.Settings.Current, OperatingSystem.IsMacOS());
+        var gestures = CommandRegistry.GesturesFor(commandId, services.Settings.Current);
         return gestures.Count > 0 ? gestures[0] : null;
     }
 }

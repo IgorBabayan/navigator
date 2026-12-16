@@ -6,7 +6,7 @@ namespace Navigator.Core.Archives;
 
 /// <summary>
 /// 7z and RAR archives are opened through a program already on the machine, as the base class library reads neither:
-/// 7-Zip (<c>7z</c>/<c>7zz</c> read both; <c>7za</c> reads 7z only), libarchive's <c>bsdtar</c> (macOS, most Linux
+/// 7-Zip (<c>7z</c>/<c>7zz</c> read both; <c>7za</c> reads 7z only), libarchive's <c>bsdtar</c> (most Linux
 /// distributions, and Windows 11's own <c>tar.exe</c> from 23H2 on), <c>unrar</c>, or The Unarchiver's <c>unar</c>.
 /// The search runs once (a few file probes) and is started early by <see cref="Warm"/>.
 /// <para>

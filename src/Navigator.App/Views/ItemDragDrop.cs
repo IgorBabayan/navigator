@@ -28,7 +28,7 @@ internal sealed class ItemDrag(string[] paths, string[] localFolders, bool isRig
 /// <summary>
 /// Drag and drop of files and folders, shared by the panes, the tab strip and the sidebar.
 /// <para>
-/// Outgoing drags carry <see cref="DataFormat.File"/> items, so other applications (Explorer, Finder, file managers,
+/// Outgoing drags carry <see cref="DataFormat.File"/> items, so other applications (Explorer, file managers,
 /// mail clients, editors…) receive real files. Each item is resolved lazily, only when a target asks for it, so starting
 /// a drag of thousands of items costs nothing beyond one small object per item. Navigator's own targets never read
 /// the transfer: they use <see cref="Active"/>, which also carries server paths that have no OS file representation.
@@ -182,7 +182,7 @@ internal static class ItemDragDrop
         return ReportedEffect(effect);
     }
 
-    public static KeyModifiers PrimaryModifier => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+    public static KeyModifiers PrimaryModifier => KeyModifiers.Control;
 
     /// <summary>Navigator's own items are being dragged with the right mouse button.</summary>
     public static bool IsRightButtonDrag => Active is { IsRightButton: true };

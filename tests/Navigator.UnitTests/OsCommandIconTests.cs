@@ -6,7 +6,7 @@ namespace Navigator.UnitTests;
 [TestClass]
 public sealed class OsCommandIconTests
 {
-    private static readonly OperatingSystemKind[] Systems = [OperatingSystemKind.Windows, OperatingSystemKind.MacOS, OperatingSystemKind.Linux];
+    private static readonly OperatingSystemKind[] Systems = [OperatingSystemKind.Windows, OperatingSystemKind.Linux];
 
     [TestMethod]
     [DataRow("New")]
@@ -57,7 +57,6 @@ public sealed class OsCommandIconTests
     {
         Assert.IsNull(OsCommandIcons.Find(key));
         Assert.IsNull(OsCommandIcons.WindowsGlyph(key));
-        Assert.IsNull(OsCommandIcons.MacSymbol(key));
         Assert.AreEqual(0, OsCommandIcons.FreedesktopNames(key).Length);
         foreach (var os in Systems)
             Assert.IsFalse(OsCommandIcons.HasPicture(key, os));
@@ -66,9 +65,8 @@ public sealed class OsCommandIconTests
     [TestMethod]
     public void MissingPicture_OnOneSystem_FallsBackOnlyThere()
     {
-        // No shared Segoe glyph for a new tab: Windows draws Navigator's icon, macOS and Linux their own.
+        // No shared Segoe glyph for a new tab: Windows draws Navigator's icon, Linux its own.
         Assert.IsFalse(OsCommandIcons.HasPicture("TabPlus", OperatingSystemKind.Windows));
-        Assert.IsTrue(OsCommandIcons.HasPicture("TabPlus", OperatingSystemKind.MacOS));
         Assert.IsTrue(OsCommandIcons.HasPicture("TabPlus", OperatingSystemKind.Linux));
         Assert.IsFalse(OsCommandIcons.HasPicture("Tag", OperatingSystemKind.Linux));
         Assert.IsTrue(OsCommandIcons.HasPicture("Tag", OperatingSystemKind.Windows));
@@ -116,17 +114,6 @@ public sealed class OsCommandIconTests
     }
 
     [TestMethod]
-    public void MacSymbols_AreSfSymbolNames()
-    {
-        Assert.AreEqual("scissors", OsCommandIcons.MacSymbol("Cut"));
-        foreach (var key in OsCommandIcons.Keys)
-        {
-            if (OsCommandIcons.MacSymbol(key) is { } symbol)
-                Assert.IsTrue(Regex.IsMatch(symbol, "^[a-z0-9]+(\\.[a-z0-9]+)*$"), $"{key}: {symbol}");
-        }
-    }
-
-    [TestMethod]
     public void Lookups_ReturnOneSharedEntryPerKey()
         => Assert.AreSame(OsCommandIcons.Find("Copy"), OsCommandIcons.Find("Copy"));
 
@@ -134,7 +121,6 @@ public sealed class OsCommandIconTests
     public void PlatformProviders_ReadTheSharedTable()
     {
         StringAssert.Contains(ReadSource("Navigator.Platform", "Icons", "FreedesktopIcons.cs"), "OsCommandIcons.FreedesktopNames(command)");
-        StringAssert.Contains(ReadSource("Navigator.Platform", "Icons", "MacWorkspaceIcons.cs"), "OsCommandIcons.MacSymbol(command)");
         StringAssert.Contains(ReadSource("Navigator.App", "Controls", "OsGlyphs.cs"), "OsCommandIcons.WindowsGlyph(command)");
     }
 

@@ -75,7 +75,6 @@ public sealed partial class MainWindow : Window
         TabStrip.AddHandler(DragDrop.DragLeaveEvent, OnTabDragLeave);
         TabStrip.AddHandler(DragDrop.DropEvent, OnTabDrop);
 
-        ConfigureCaptionInsets();
         ApplyBackdrop();
         RebuildKeyGestures();
         ApplyToolbarLabels();
@@ -160,21 +159,6 @@ public sealed partial class MainWindow : Window
     }
 
     // ── Window chrome ─────────────────────────────────────────
-
-    /// <summary>Leaves room for the native caption buttons: left on macOS (traffic lights), right elsewhere.</summary>
-    private void ConfigureCaptionInsets()
-    {
-        if (OperatingSystem.IsMacOS())
-        {
-            LeftCaptionInset.Width = 78;
-            RightCaptionInset.Width = 8;
-        }
-        else
-        {
-            LeftCaptionInset.Width = 8;
-            RightCaptionInset.Width = 140;
-        }
-    }
 
     private void OnBackdropChanged(object? sender, EventArgs e) => ApplyBackdrop();
 
@@ -1018,16 +1002,15 @@ public sealed partial class MainWindow : Window
     private void RebuildKeyGestures()
     {
         _gestures.Clear();
-        var isMac = OperatingSystem.IsMacOS();
         foreach (var command in CommandRegistry.All)
         {
             if (command.IsGlobal)
                 continue; // registered with the OS by GlobalHotkeyController
-            foreach (var text in CommandRegistry.GesturesFor(command.Id, _services.Settings.Current, isMac))
+            foreach (var text in CommandRegistry.GesturesFor(command.Id, _services.Settings.Current))
             {
                 try
                 {
-                    _gestures.Add((KeyGesture.Parse(text.Replace("Cmd", "Meta", StringComparison.Ordinal)), command.Id));
+                    _gestures.Add((KeyGesture.Parse(text), command.Id));
                 }
                 catch (ArgumentException)
                 {
@@ -1063,8 +1046,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (e.KeyModifiers == primary && e.Key is >= Key.D1 and <= Key.D9)
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.D1 and <= Key.D9)
         {
             Shell.SelectTabByNumber(e.Key - Key.D0);
             e.Handled = true;

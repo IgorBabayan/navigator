@@ -23,12 +23,10 @@ public static class IoErrorClassifier
     // On Unix .NET stores errno in HResult for errors without a dedicated exception type.
     private const int ErrnoNoSpace = 28;
     private const int ErrnoQuotaLinux = 122;
-    private const int ErrnoQuotaMac = 69;
     private const int ErrnoTextBusy = 26;
     private const int ErrnoBusy = 16;
     private const int ErrnoExists = 17;
     private const int ErrnoNameTooLongLinux = 36;
-    private const int ErrnoNameTooLongMac = 63;
     private const int ErrnoNotSupportedLinux = 95;
     private const int ErrnoPermission = 1;
     private const int ErrnoAccess = 13;
@@ -57,20 +55,17 @@ public static class IoErrorClassifier
             return ClassifyWindows(hresult);
         }
 
-        var mac = OperatingSystem.IsMacOS();
         return hresult switch
         {
             ErrnoNoSpace => FileOperationErrorKind.DiskFull,
-            ErrnoQuotaLinux when !mac => FileOperationErrorKind.DiskFull,
-            ErrnoQuotaMac when mac => FileOperationErrorKind.DiskFull,
+            ErrnoQuotaLinux => FileOperationErrorKind.DiskFull,
             ErrnoTextBusy or ErrnoBusy => FileOperationErrorKind.FileInUse,
             ErrnoExists => FileOperationErrorKind.AlreadyExists,
-            ErrnoNameTooLongLinux when !mac => FileOperationErrorKind.PathTooLong,
-            ErrnoNameTooLongMac when mac => FileOperationErrorKind.PathTooLong,
-            ErrnoNotSupportedLinux when !mac => FileOperationErrorKind.NotSupported,
+            ErrnoNameTooLongLinux => FileOperationErrorKind.PathTooLong,
+            ErrnoNotSupportedLinux => FileOperationErrorKind.NotSupported,
             ErrnoPermission or ErrnoAccess or ErrnoReadOnlyFs => FileOperationErrorKind.AccessDenied,
             ErrnoIo => FileOperationErrorKind.DeviceNotReady,
-            ErrnoNotConnectedLinux or ErrnoHostDownLinux or ErrnoStaleLinux when !mac => FileOperationErrorKind.NetworkError,
+            ErrnoNotConnectedLinux or ErrnoHostDownLinux or ErrnoStaleLinux => FileOperationErrorKind.NetworkError,
             _ => FileOperationErrorKind.Unknown,
         };
     }

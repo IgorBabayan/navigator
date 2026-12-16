@@ -152,7 +152,7 @@ internal sealed class CloudSyncDecorator : IFolderDecorator
     /// </summary>
     public async IAsyncEnumerable<FolderDecoration> DecorateAsync(FolderDecorationRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await Task.Yield(); // macOS reads one lstat per item: never on the caller's thread
+        await Task.Yield(); // a folder may hold thousands of items: never on the caller's thread
         var showIcons = _preferences.GetBool(CloudSyncPlugin.BadgesPreference, true);
         var looks = new Dictionary<SyncState, ItemDecoration>(); // one decoration per state, shared by every item in it
         ItemDecoration LookOf(SyncState state)

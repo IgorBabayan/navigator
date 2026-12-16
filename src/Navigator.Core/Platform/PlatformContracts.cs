@@ -4,10 +4,11 @@ namespace Navigator.Core.Platform;
 
 public enum OperatingSystemKind
 {
-    Windows,
-    Linux,
-    MacOS,
-    Other,
+    Windows = 0,
+    Linux = 1,
+
+    // 2 was another system in earlier releases: packaged plugins carry these numbers, so they never shift.
+    Other = 3,
 }
 
 /// <summary>Facts about the running platform. Implementations must be cheap and side-effect free.</summary>
@@ -17,7 +18,7 @@ public interface IPlatformInfo
 
     Architecture ProcessArchitecture { get; }
 
-    /// <summary>Runtime identifier of this build's platform, e.g. "win-x64", "linux-arm64", "osx-arm64".</summary>
+    /// <summary>Runtime identifier of this build's platform, e.g. "win-x64", "linux-arm64".</summary>
     string RuntimeIdentifier { get; }
 
     /// <summary>Linux desktop environment as reported by XDG_CURRENT_DESKTOP (e.g. "KDE", "GNOME", "Hyprland").</summary>
@@ -96,7 +97,7 @@ public interface IVolumeProvider
     /// Navigator itself ejected this volume: drop any cached listing and raise <see cref="VolumesChanged"/> now, without
     /// waiting for change polling. Windows often keeps the drive letter of an ejected USB stick or card reader (only the
     /// media goes away), so the letter-based change check alone never notices; such a volume is left out of
-    /// <see cref="GetVolumes"/> until its media is back or it is unplugged, as Finder and Explorer do.
+    /// <see cref="GetVolumes"/> until its media is back or it is unplugged, as Explorer does.
     /// </summary>
     void MarkEjected(string rootPath)
     {
@@ -162,8 +163,8 @@ public static class SystemIconKey
     }
 
     /// <summary>
-    /// Key of the OS picture for a toolbar command ("Cut", "Copy", "Paste"…): the icon theme's action icon on Linux, an
-    /// SF Symbol on macOS. Windows draws these from its icon font in the UI layer, so its provider ignores them.
+    /// Key of the OS picture for a toolbar command ("Cut", "Copy", "Paste"…): the icon theme's action icon on Linux.
+    /// Windows draws these from its icon font in the UI layer, so its provider ignores them.
     /// </summary>
     public static string Action(string command)
     {
@@ -224,7 +225,7 @@ public static class SystemIconKey
 public sealed record SystemIconImage(int Width, int Height, byte[] Pixels)
 {
     /// <summary>
-    /// Only the alpha channel matters (SF Symbols, "-symbolic" theme icons): the UI paints it in the current text color,
+    /// Only the alpha channel matters ("-symbolic" theme icons): the UI paints it in the current text color,
     /// so the picture follows light/dark themes and disabled states.
     /// </summary>
     public bool IsTemplate { get; init; }
@@ -242,7 +243,7 @@ public interface ISystemIconProvider
     Task<SystemIconImage?> GetIconAsync(string key, int pixelSize, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Files of this type carry their own icon (Windows programs, shortcuts, icon files; macOS applications), so a
+    /// Files of this type carry their own icon (Windows programs, shortcuts, icon files), so a
     /// per-item "path:" key is needed instead of the shared "type:" key. Decided from the extension only.
     /// </summary>
     bool HasOwnIcon(string extension) => false;
@@ -363,7 +364,7 @@ public interface IFileOwnershipProvider
 }
 
 /// <summary>
-/// The operating system's credential store: Windows DPAPI (per-user encrypted files), the macOS login Keychain, or the
+/// The operating system's credential store: Windows DPAPI (per-user encrypted files) or the
 /// freedesktop Secret Service (GNOME Keyring, KWallet) on Linux. A secret is identified by a service and an account
 /// name. Implementations never log or write secrets in plain text; when the platform has no store,
 /// <see cref="IsPersistent"/> is false and writes fail (callers keep the secret in memory).
@@ -455,7 +456,7 @@ public enum NewItemContent
 
 /// <summary>
 /// An entry of the "New" menu beyond folder, file and shortcut: a document type the system can create
-/// (Windows ShellNew registrations, files of the XDG Templates folder on Linux and macOS).
+/// (Windows ShellNew registrations, files of the XDG Templates folder on Linux).
 /// </summary>
 /// <param name="DisplayName">Type name shown in the menu ("Microsoft Word Document", "Rich Text Format").</param>
 /// <param name="Extension">Extension with its dot (".docx"); empty for a template without one.</param>

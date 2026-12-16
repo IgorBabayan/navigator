@@ -55,7 +55,7 @@ internal sealed class ThemeService(SettingsService settings)
     {
         ApplyAll();
         // Fluent's own controls follow the OS accent by themselves; our Accent.* tokens are computed here, so
-        // they must be recomputed when the user changes the Windows/macOS/Linux accent while the app is running.
+        // they must be recomputed when the user changes the Windows/Linux accent while the app is running.
         // Only the accent is reapplied (a few brushes), not the whole appearance.
         if (Application.Current?.PlatformSettings is { } platform)
         {
