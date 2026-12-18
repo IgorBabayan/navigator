@@ -1,5 +1,7 @@
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Navigator.Core.Settings;
 
@@ -31,9 +33,16 @@ public sealed class PluginHost : IDisposable
     private bool _disposed;
 
     public PluginHost(string pluginDirectory, IPluginHostServices services, IEnumerable<BuiltInPlugin> builtIns)
+        : this(pluginDirectory, services, builtIns, RuntimeSupportsPackages)
+    {
+    }
+
+    /// <summary>For tests: a host that behaves like the standard (<c>true</c>) or the native build (<c>false</c>).</summary>
+    internal PluginHost(string pluginDirectory, IPluginHostServices services, IEnumerable<BuiltInPlugin> builtIns, bool supportsPackages)
     {
         ArgumentNullException.ThrowIfNull(builtIns);
         PluginDirectory = pluginDirectory;
+        SupportsPackages = supportsPackages;
         _services = services;
         foreach (var builtIn in builtIns)
             InitializeBuiltIn(builtIn);
@@ -41,6 +50,18 @@ public sealed class PluginHost : IDisposable
     }
 
     public string PluginDirectory { get; }
+
+    /// <summary>
+    /// True when the running build can load plugin assemblies: the standard (JIT) build. The native (Native AOT) build
+    /// has no assembly loader, so it runs the built-in plugins only.
+    /// </summary>
+    public static bool RuntimeSupportsPackages => RuntimeFeature.IsDynamicCodeSupported;
+
+    /// <summary>
+    /// False in the native build: installed plugins are listed as <see cref="PluginStatus.Unsupported"/> and can only be
+    /// removed; nothing is installed or updated. Their files are left alone, because the standard build shares the folder.
+    /// </summary>
+    public bool SupportsPackages { get; }
 
     /// <summary>Raised (on any thread) when plugins or their contributions change.</summary>
     public event EventHandler? Changed;
@@ -112,6 +133,9 @@ public sealed class PluginHost : IDisposable
     /// </summary>
     public async Task<PluginInfo> InstallAsync(string packagePath, string? expectedId, CancellationToken cancellationToken)
     {
+        if (!SupportsPackages)
+            throw new NotSupportedException("This build of Navigator cannot load plugin packages.");
+
         await _changes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -287,6 +311,13 @@ public sealed class PluginHost : IDisposable
             _slots[id] = slot;
         }
 
+        if (!SupportsPackages)
+        {
+            // The native build has no assembly loader. The package is listed, never touched: the standard build runs it.
+            slot.Status = PluginStatus.Unsupported;
+            return;
+        }
+
         if (!PluginApi.IsCompatible(manifest.ApiVersion))
         {
             slot.Status = PluginStatus.Incompatible;
@@ -304,14 +335,7 @@ public sealed class PluginHost : IDisposable
         PluginContext? context = null;
         try
         {
-            var loadContext = new PluginLoadContext(Path.Combine(directory, manifest.Assembly));
-            lock (_gate)
-                _loadedDirectories.Add(directory);
-            var assembly = loadContext.LoadFromAssemblyPath(Path.Combine(directory, manifest.Assembly));
-            var type = assembly.GetType(manifest.EntryType, throwOnError: true)!;
-            if (!typeof(INavigatorPlugin).IsAssignableFrom(type))
-                throw new InvalidDataException($"{manifest.EntryType} does not implement INavigatorPlugin.");
-            var instance = (INavigatorPlugin)Activator.CreateInstance(type)!;
+            var instance = CreatePackagedPlugin(directory, manifest);
             context = CreateContext(id);
             instance.Initialize(context);
             slot.Instance = instance;
@@ -327,6 +351,26 @@ public sealed class PluginHost : IDisposable
             slot.Error = (ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message;
             _services.CreateLog(id).Error("Plugin failed to load", ex);
         }
+    }
+
+    /// <summary>
+    /// Loads a package's assembly into its own context and creates its entry type. The only place that needs a runtime
+    /// with an assembly loader; <see cref="LoadInstalled"/> never comes here when <see cref="SupportsPackages"/> is false.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
+        Justification = "Reached in the standard (untrimmed) build only: the native build stops at SupportsPackages.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2072:DynamicallyAccessedMembers",
+        Justification = "Reached in the standard (untrimmed) build only: the native build stops at SupportsPackages.")]
+    private INavigatorPlugin CreatePackagedPlugin(string directory, PluginManifest manifest)
+    {
+        var loadContext = new PluginLoadContext(Path.Combine(directory, manifest.Assembly));
+        lock (_gate)
+            _loadedDirectories.Add(directory);
+        var assembly = loadContext.LoadFromAssemblyPath(Path.Combine(directory, manifest.Assembly));
+        var type = assembly.GetType(manifest.EntryType, throwOnError: true)!;
+        if (!typeof(INavigatorPlugin).IsAssignableFrom(type))
+            throw new InvalidDataException($"{manifest.EntryType} does not implement INavigatorPlugin.");
+        return (INavigatorPlugin)Activator.CreateInstance(type)!;
     }
 
     private PluginContext CreateContext(string id)

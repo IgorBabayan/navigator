@@ -8,13 +8,40 @@
     <ApplicationIcon>Assets\navigator.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <!-- Analyzers only: every build reports code that trimming or Native AOT would break (the native build below). -->
+    <IsAotCompatible>true</IsAotCompatible>
     <!-- Startup: ReadyToRun pre-compiles IL so less JIT work happens before the first frame. -->
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' != 'true'">true</PublishReadyToRun>
     <TieredPGO>true</TieredPGO>
     <ServerGarbageCollector>false</ServerGarbageCollector>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
   </PropertyGroup>
+
+  <!--
+    Native build: `dotnet publish -r <rid> -p:PublishAot=true` compiles the whole app to one native executable (plus
+    the Skia, HarfBuzz and, on Windows, ANGLE libraries). No JIT and no runtime to load, so it starts several times
+    faster; it cannot load assemblies, so plugin packages are not available in it (PluginHost.SupportsPackages).
+    Published next to the standard build as the "-aot" packages; needs the platform's C++ toolchain to build.
+  -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <!-- A file manager is judged by speed, not by a few megabytes of executable. -->
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <!-- Report each trim/AOT problem of a dependency, not one summary line per assembly. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <!-- Keep the debug symbols (Navigator.dbg / .pdb, larger than the app) out of the packages. -->
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <!-- Exception messages and stack traces stay readable in the log. -->
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+    <StackTraceSupport>true</StackTraceSupport>
+  </PropertyGroup>
+
+  <!-- The symbol files of the referenced projects describe IL that the native executable no longer contains. -->
+  <Target Name="NavigatorDropManagedSymbols" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 
   <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('win'))">
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

@@ -9,7 +9,10 @@ namespace Navigator.Plugins;
 /// libraries — are always taken from the default context, so contract types are identical on both sides and are
 /// loaded once. Everything else is resolved from the plugin's folder (its .deps.json when present).
 /// Not collectible: unloading would cost a slower context and gives little (removal finishes on restart).
+/// Standard build only: the native build never creates one (<see cref="PluginHost.SupportsPackages"/>).
 /// </summary>
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
+    Justification = "Created by PluginHost.CreatePackagedPlugin only, which the native (trimmed) build never reaches.")]
 internal sealed class PluginLoadContext(string mainAssemblyPath) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(mainAssemblyPath), isCollectible: false)
 {
     private readonly AssemblyDependencyResolver _resolver = new(mainAssemblyPath);

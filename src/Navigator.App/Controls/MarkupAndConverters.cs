@@ -4,7 +4,9 @@ using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using Avalonia.Data.Core;
 using Avalonia.Markup.Xaml;
+using Avalonia.Markup.Xaml.MarkupExtensions.CompiledBindings;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Navigator.Presentation.Localization;
@@ -23,8 +25,21 @@ public sealed class TrExtension : MarkupExtension
 
     public string Key { get; set; } = string.Empty;
 
-    public override object ProvideValue(IServiceProvider serviceProvider)
-        => new Binding($"[{Key}]") { Source = Localizer.Current, Mode = BindingMode.OneWay };
+    public override object ProvideValue(IServiceProvider serviceProvider) => CreateBinding(Localizer.Current, Key);
+
+    /// <summary>
+    /// A one-way binding to <c>localizer[key]</c> that follows language changes. Built as a compiled binding (a getter
+    /// delegate, no reflection), so it survives trimming and Native AOT; the localizer is held weakly, as before.
+    /// </summary>
+    internal static CompiledBinding CreateBinding(Localizer localizer, string key)
+    {
+        var text = new ClrPropertyInfo(LocalizerIndexerName, source => ((Localizer)source)[key], null, typeof(string));
+        var path = new CompiledBindingPathBuilder().Property(text, PropertyInfoAccessorFactory.CreateInpcPropertyAccessor).Build();
+        return new CompiledBinding(path) { Source = localizer, Mode = BindingMode.OneWay };
+    }
+
+    /// <summary>The property name <see cref="Localizer.SetLanguage"/> raises for its indexer: every key changes at once.</summary>
+    internal const string LocalizerIndexerName = "Item[]";
 }
 
 /// <summary>"#RRGGBB" → brush (tag colors).</summary>

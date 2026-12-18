@@ -392,10 +392,13 @@
             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
               <TextBlock Classes="display" Text="{c:Tr Settings.Plugins}" VerticalAlignment="Center" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Content="{c:Tr Plugins.InstallFromFile}" Command="{Binding Plugins.InstallFromFileCommand}" />
+                <Button Content="{c:Tr Plugins.InstallFromFile}" Command="{Binding Plugins.InstallFromFileCommand}" IsVisible="{Binding Plugins.SupportsPackages}" />
                 <Button Content="{c:Tr Plugins.Refresh}" Command="{Binding Plugins.RefreshCommand}" IsVisible="{Binding Plugins.IsShopConfigured}" />
               </StackPanel>
             </Grid>
+
+            <!-- Native (Native AOT) build: built-in plugins only -->
+            <TextBlock Classes="caption" Margin="4,0,0,8" Text="{c:Tr Plugins.NativeBuild}" TextWrapping="Wrap" IsVisible="{Binding !Plugins.SupportsPackages}" />
 
             <!-- Progress, result and errors of the last action -->
             <Border Classes="setting" MinHeight="0" IsVisible="{Binding Plugins.IsBusy}">
@@ -459,8 +462,8 @@
             </ItemsControl>
 
             <!-- Available from the catalog -->
-            <TextBlock Classes="subtitle" Text="{c:Tr Plugins.Available}" Margin="0,16,0,8" />
-            <TextBlock Classes="caption" Margin="4,0,0,8" Text="{c:Tr Plugins.ShopUnavailable}" TextWrapping="Wrap" IsVisible="{Binding !Plugins.IsShopConfigured}" />
+            <TextBlock Classes="subtitle" Text="{c:Tr Plugins.Available}" Margin="0,16,0,8" IsVisible="{Binding Plugins.SupportsPackages}" />
+            <TextBlock Classes="caption" Margin="4,0,0,8" Text="{c:Tr Plugins.ShopUnavailable}" TextWrapping="Wrap" IsVisible="{Binding Plugins.IsShopMissing}" />
             <TextBlock Classes="caption" Margin="4,0,0,8" Text="{c:Tr Plugins.NothingAvailable}" TextWrapping="Wrap"
                        IsVisible="{Binding Plugins.IsCatalogEmpty}" />
             <ItemsControl ItemsSource="{Binding Plugins.Available}">

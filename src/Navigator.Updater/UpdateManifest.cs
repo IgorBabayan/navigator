@@ -5,13 +5,39 @@ namespace Navigator.Updater;
 
 /// <summary>
 /// Kinds of release assets. The updater only ever installs <see cref="Installer"/>, <see cref="Portable"/> and
-/// <see cref="AppImage"/>.
+/// <see cref="AppImage"/>, each in the variant of the running build (<see cref="For"/>).
 /// </summary>
 public static class AssetKinds
 {
     public const string Installer = "installer";
     public const string Portable = "portable";
     public const string AppImage = "appimage";
+
+    /// <summary>Appended to the kind and to the file name (before "-setup.exe", ".AppImage"…) of native packages.</summary>
+    public const string AotSuffix = "-aot";
+
+    /// <summary>
+    /// The manifest kind of a package in <paramref name="variant"/>: "installer" or "installer-aot". Native packages
+    /// have kinds of their own (not a separate field) so that versions released before they existed, which pick the
+    /// single asset of their RID and kind, keep seeing exactly one.
+    /// </summary>
+    public static string For(string kind, BuildVariant variant) => variant == BuildVariant.Aot ? kind + AotSuffix : kind;
+}
+
+/// <summary>Which of the two published builds a package contains, or the running copy is.</summary>
+public enum BuildVariant
+{
+    /// <summary>.NET runtime with JIT: loads plugin packages.</summary>
+    Standard,
+
+    /// <summary>Native AOT: one native executable, faster start, built-in plugins only.</summary>
+    Aot,
+}
+
+public static class BuildVariants
+{
+    /// <summary>The variant of the running process. A copy only ever updates to a package of its own variant.</summary>
+    public static BuildVariant Current { get; } = System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported ? BuildVariant.Standard : BuildVariant.Aot;
 }
 
 /// <summary>
@@ -69,7 +95,7 @@ public sealed class ManifestAsset
     /// <summary>.NET runtime identifier: win-x64, win-arm64, linux-x64, linux-arm64.</summary>
     public string Rid { get; set; } = string.Empty;
 
-    /// <summary>One of <see cref="AssetKinds"/>.</summary>
+    /// <summary>One of <see cref="AssetKinds"/>, with <see cref="AssetKinds.AotSuffix"/> for a native package.</summary>
     public string Kind { get; set; } = string.Empty;
 
     public long Size { get; set; }

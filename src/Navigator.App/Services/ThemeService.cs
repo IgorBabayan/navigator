@@ -151,17 +151,14 @@ internal sealed class ThemeService(SettingsService settings)
             merged.Remove(_contrastResources);
         _contrastResources = contrast switch
         {
-            Contrast.Dark => _contrastDarkCache ??= LoadPalette("HighContrastDark"),
-            Contrast.Light => _contrastLightCache ??= LoadPalette("HighContrastLight"),
+            Contrast.Dark => _contrastDarkCache ??= new Theme.HighContrastDark(),
+            Contrast.Light => _contrastLightCache ??= new Theme.HighContrastLight(),
             _ => null,
         };
         if (_contrastResources is not null)
             merged.Add(_contrastResources); // last merged dictionary wins over Tokens.axaml
         _contrast = contrast;
     }
-
-    private static IResourceProvider LoadPalette(string name)
-        => (IResourceProvider)AvaloniaXamlLoader.Load(new Uri($"avares://Navigator/Theme/{name}.axaml"));
 
     private static (Color Color, Contrast Contrast)? _appliedAccent;
 

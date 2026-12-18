@@ -5,6 +5,7 @@ using Navigator.Core.Navigation;
 using Navigator.Core.Platform;
 using Navigator.Plugins;
 using Navigator.Plugins.Remote;
+using Navigator.Presentation.Plugins;
 using Navigator.ReleaseTool;
 using Navigator.Tests;
 using Navigator.Updater;
@@ -240,6 +241,129 @@ public sealed class PluginTests
         Assert.AreEqual(PluginStatus.Failed, info.Status);
         await second.UninstallAsync("ftp");
         Assert.IsTrue(second.Find("ftp") is null or { Status: PluginStatus.Removed });
+    }
+
+    // ── Native build (Native AOT): no assembly loader ────────
+
+    [TestMethod]
+    public async Task Host_NativeBuild_ListsInstalledPluginsWithoutLoadingOrDeletingThem()
+    {
+        using var temp = new TempDirectory();
+        var folder = temp.Combine("plugins");
+        string packageFolder;
+        using (var standard = new PluginHost(folder, new FakeHostServices(), [], supportsPackages: true))
+        {
+            await standard.StartAsync();
+            Assert.IsTrue(standard.SupportsPackages);
+            await standard.InstallAsync(CreatePackage(temp, "ftp", ("Navigator.Plugin.Ftp.dll", "not an assembly")), "ftp", CancellationToken.None);
+            packageFolder = Path.Combine(folder, "ftp", "1.2.3");
+            Assert.IsTrue(File.Exists(Path.Combine(packageFolder, "Navigator.Plugin.Ftp.dll")));
+        }
+
+        var services = new FakeHostServices();
+        using var native = new PluginHost(folder, services, [BuiltIn("network", new ContributingPlugin())], supportsPackages: false);
+        await native.StartAsync();
+
+        Assert.IsFalse(native.SupportsPackages);
+        var info = native.Find("ftp")!;
+        Assert.AreEqual(PluginStatus.Unsupported, info.Status);
+        Assert.IsNull(info.Error, "Not a failure of the plugin: nothing is logged or reported as broken.");
+        Assert.AreEqual(PluginStatus.Active, native.Find("network")!.Status, "Built-in plugins are compiled into the app and keep working.");
+        Assert.AreEqual("network", native.SidebarSections.Single().Id);
+        Assert.IsTrue(File.Exists(Path.Combine(packageFolder, "Navigator.Plugin.Ftp.dll")), "The standard build shares this folder and must find the plugin again.");
+        Assert.IsTrue(File.Exists(Path.Combine(folder, PluginState.FileName)));
+    }
+
+    [TestMethod]
+    public async Task Host_NativeBuild_RefusesInstallation_ButRemovesAPlugin()
+    {
+        using var temp = new TempDirectory();
+        var folder = temp.Combine("plugins");
+        using (var standard = new PluginHost(folder, new FakeHostServices(), [], supportsPackages: true))
+        {
+            await standard.StartAsync();
+            await standard.InstallAsync(CreatePackage(temp, "ftp", ("Navigator.Plugin.Ftp.dll", "not an assembly")), "ftp", CancellationToken.None);
+        }
+
+        using var native = new PluginHost(folder, new FakeHostServices(), [], supportsPackages: false);
+        await native.StartAsync();
+
+        var package = CreatePackage(temp, "ssh", ("Navigator.Plugin.Ssh.dll", "dll"));
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => native.InstallAsync(package, "ssh", CancellationToken.None));
+        Assert.IsNull(native.Find("ssh"));
+        Assert.IsFalse(Directory.Exists(Path.Combine(folder, "ssh")), "Nothing is extracted when nothing can be loaded.");
+
+        await native.UninstallAsync("ftp");
+        Assert.IsNull(native.Find("ftp"), "Never loaded, so it is removed at once, without a restart.");
+        Assert.IsFalse(Directory.Exists(Path.Combine(folder, "ftp")));
+    }
+
+    [TestMethod]
+    public void Host_ThisRuntimeLoadsPackages()
+    {
+        using var temp = new TempDirectory();
+        using var host = new PluginHost(temp.Combine("plugins"), new FakeHostServices(), []);
+        Assert.IsTrue(PluginHost.RuntimeSupportsPackages, "The tests run on the .NET runtime, like the standard build.");
+        Assert.IsTrue(host.SupportsPackages);
+    }
+
+    [TestMethod]
+    public async Task PluginsPage_NativeBuild_OffersNoInstallation_AndExplainsInstalledPlugins()
+    {
+        using var temp = new TempDirectory();
+        var folder = temp.Combine("plugins");
+        using (var standard = new PluginHost(folder, new FakeHostServices(), [], supportsPackages: true))
+        {
+            await standard.StartAsync();
+            await standard.InstallAsync(CreatePackage(temp, "ftp", ("Navigator.Plugin.Ftp.dll", "not an assembly")), "ftp", CancellationToken.None);
+        }
+
+        // A configured shop (release build): only the build variant differs between the two pages.
+        var catalog = temp.CreateFile(PluginCatalog.FileName, Encoding.UTF8.GetString(new PluginCatalog { Plugins = [] }.Serialize()));
+        using var http = new HttpClient(new FakeHttpHandler());
+        var store = new PluginStoreClient(http, PluginStoreOptions.Create(null, null, temp.Combine("dl"), name => name == PluginStoreOptions.CatalogOverrideVariable ? catalog : null));
+        Assert.IsTrue(store.IsConfigured);
+        var localizer = new Navigator.Presentation.Localization.Localizer();
+        var dialogs = System.Reflection.DispatchProxy.Create<Navigator.Presentation.Services.IDialogService, UnusedDialogs>();
+        PluginsViewModel Page(PluginHost host) => new(host, store, dialogs, new Navigator.Presentation.Services.ImmediateDispatcher(), localizer,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+
+        using var nativeHost = new PluginHost(folder, new FakeHostServices(), [BuiltIn("network", new ContributingPlugin())], supportsPackages: false);
+        await nativeHost.StartAsync();
+        using var native = Page(nativeHost);
+
+        Assert.IsFalse(native.SupportsPackages);
+        Assert.IsFalse(native.IsShopConfigured, "The catalog is not offered: nothing in it could be installed.");
+        Assert.IsFalse(native.IsShopMissing, "The native build has its own explanation, not the \"release builds only\" one.");
+        Assert.IsFalse(native.RefreshCommand.CanExecute(null));
+        Assert.IsFalse(native.InstallFromFileCommand.CanExecute(null));
+        Assert.IsFalse(native.InstallCommand.CanExecute(null));
+        Assert.IsFalse(native.UpdateCommand.CanExecute(null));
+        native.EnsureCatalog();
+        Assert.IsFalse(native.IsBusy, "No catalog request is started.");
+        Assert.AreEqual(0, native.Available.Count);
+
+        var row = native.Installed.Single(r => r.Id == "ftp");
+        Assert.AreEqual(localizer["Plugins.StatusUnsupported"], row.StatusText);
+        Assert.IsTrue(row.CanRemove);
+        Assert.IsNull(row.UpdateVersion);
+        Assert.IsTrue(native.RemoveCommand.CanExecute(row));
+        Assert.IsTrue(localizer.HasKey("Plugins.NativeBuild") && localizer.HasKey("Plugins.StatusUnsupported"));
+
+        using var standardHost = new PluginHost(temp.Combine("plugins2"), new FakeHostServices(), [], supportsPackages: true);
+        await standardHost.StartAsync();
+        using var standardPage = Page(standardHost);
+        Assert.IsTrue(standardPage.SupportsPackages);
+        Assert.IsTrue(standardPage.IsShopConfigured);
+        Assert.IsTrue(standardPage.InstallFromFileCommand.CanExecute(null));
+        Assert.IsTrue(standardPage.RefreshCommand.CanExecute(null));
+    }
+
+    /// <summary>The page under test never opens a dialog.</summary>
+    public class UnusedDialogs : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+            => throw new NotSupportedException($"Unexpected dialog: {targetMethod?.Name}");
     }
 
     // ── Plugin directories ───────────────────────────────────

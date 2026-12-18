@@ -13,6 +13,16 @@
 #ifndef Arch
   #define Arch "x64"
 #endif
+; "" = the standard build, "aot" = the native (Native AOT) build. Both install as the same product (same AppId), so
+; either installer replaces the other; only the file name differs, which is how the updater tells them apart.
+#ifndef Variant
+  #define Variant ""
+#endif
+#if Variant == "aot"
+  #define PackageSuffix "-aot"
+#else
+  #define PackageSuffix ""
+#endif
 
 #define AppName "Navigator"
 #define AppExe  "Navigator.exe"
@@ -44,7 +54,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 OutputDir={#OutputDir}
-OutputBaseFilename={#AppName}-{#AppVersion}-win-{#Arch}-setup
+OutputBaseFilename={#AppName}-{#AppVersion}-win-{#Arch}{#PackageSuffix}-setup
 SetupIconFile=..\..\src\Navigator.App\Assets\navigator.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2/max
@@ -70,6 +80,14 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [InstallDelete]
 ; A previous portable marker would make the installed copy update itself as a portable copy.
 Type: files; Name: "{app}\.navigator-portable"
+#if Variant == "aot"
+; Installing over the standard build: its .NET runtime and assemblies would stay next to the native executable.
+; (The native build's own libraries are copied after this step.)
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.json"
+Type: files; Name: "{app}\*.pdb"
+Type: files; Name: "{app}\createdump.exe"
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

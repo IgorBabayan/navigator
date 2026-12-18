@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:Class="Navigator.App.Theme.HighContrastDark">
   <!--
     High contrast dark: white text on black, cyan highlight (after Windows "Aquatic").
     ThemeService merges this dictionary after Tokens.axaml (later merged dictionaries win), on top of the Dark variant,
