@@ -219,11 +219,11 @@ public sealed class PluginsViewModel : ObservableObject, IDisposable
         _localizer = localizer;
         _logger = loggers.CreateLogger<PluginsViewModel>();
 
-        RefreshCommand = new AsyncRelayCommand(RefreshCatalogAsync, () => !IsBusy && _store.IsConfigured);
-        InstallCommand = new AsyncRelayCommand<PluginRowViewModel>(row => InstallFromCatalogAsync(row), _ => !IsBusy);
-        UpdateCommand = new AsyncRelayCommand<PluginRowViewModel>(row => InstallFromCatalogAsync(row), _ => !IsBusy);
+        RefreshCommand = new AsyncRelayCommand(RefreshCatalogAsync, () => !IsBusy && IsShopConfigured);
+        InstallCommand = new AsyncRelayCommand<PluginRowViewModel>(row => InstallFromCatalogAsync(row), _ => !IsBusy && SupportsPackages);
+        UpdateCommand = new AsyncRelayCommand<PluginRowViewModel>(row => InstallFromCatalogAsync(row), _ => !IsBusy && SupportsPackages);
         RemoveCommand = new AsyncRelayCommand<PluginRowViewModel>(RemoveAsync, _ => !IsBusy);
-        InstallFromFileCommand = new AsyncRelayCommand(InstallFromFileAsync, () => !IsBusy);
+        InstallFromFileCommand = new AsyncRelayCommand(InstallFromFileAsync, () => !IsBusy && SupportsPackages);
         CancelCommand = new RelayCommand(() => _work?.Cancel());
 
         _host.Changed += OnHostChanged;
@@ -236,7 +236,16 @@ public sealed class PluginsViewModel : ObservableObject, IDisposable
 
     public bool HasAvailable => Available.Count > 0;
 
-    public bool IsShopConfigured => _store.IsConfigured;
+    /// <summary>
+    /// False in the native build (<see cref="PluginHost.SupportsPackages"/>): nothing can be installed or updated, the
+    /// catalog is never fetched, and the page says where plugins are available instead.
+    /// </summary>
+    public bool SupportsPackages => _host.SupportsPackages;
+
+    public bool IsShopConfigured => _store.IsConfigured && SupportsPackages;
+
+    /// <summary>The shop is missing because this is not a release build (and not because of the native build).</summary>
+    public bool IsShopMissing => !_store.IsConfigured && SupportsPackages;
 
     public bool IsBusy
     {
@@ -309,7 +318,7 @@ public sealed class PluginsViewModel : ObservableObject, IDisposable
     /// <summary>Called when the page becomes visible: the catalog is fetched once per window, on demand.</summary>
     public void EnsureCatalog()
     {
-        if (_catalogRequested || !_store.IsConfigured)
+        if (_catalogRequested || !IsShopConfigured)
             return;
         _catalogRequested = true;
         RefreshCommand.Execute(null);
@@ -451,13 +460,13 @@ public sealed class PluginsViewModel : ObservableObject, IDisposable
         {
             var manifest = plugin.Manifest;
             var row = new PluginRowViewModel(manifest.Id, manifest.Name, DescriptionOf(plugin, catalog), manifest.Author, manifest.Version, manifest.IconKey,
-                plugin.IsBuiltIn, isInstalled: true, StatusOf(plugin), plugin.Status is PluginStatus.Failed or PluginStatus.Incompatible,
+                plugin.IsBuiltIn, isInstalled: true, StatusOf(plugin), plugin.Status is PluginStatus.Failed or PluginStatus.Incompatible or PluginStatus.Unsupported,
                 version => _localizer.Format("Plugins.UpdateTo", version))
             {
                 IsRemoved = plugin.Status == PluginStatus.Removed,
                 CatalogEntry = catalog.FirstOrDefault(c => c.Id == manifest.Id),
             };
-            if (!plugin.IsBuiltIn && plugin.Status != PluginStatus.Removed && row.CatalogEntry is { IsCompatible: true } offered
+            if (!plugin.IsBuiltIn && plugin.Status is not (PluginStatus.Removed or PluginStatus.Unsupported) && row.CatalogEntry is { IsCompatible: true } offered
                 && offered.ParsedVersion > (plugin.PendingVersion is { } pending && Core.Versioning.SemVersion.TryParse(pending, out var p) ? p : manifest.ParsedVersion))
                 row.UpdateVersion = offered.Version;
             if (plugin.Status == PluginStatus.Active && _host.GetSettingsPage(manifest.Id) is { } page)
@@ -551,6 +560,7 @@ public sealed class PluginsViewModel : ObservableObject, IDisposable
         PluginStatus.Incompatible => _localizer["Plugins.StatusIncompatible"],
         PluginStatus.UpdatePending => _localizer.Format("Plugins.StatusUpdatePending", plugin.PendingVersion),
         PluginStatus.Removed => _localizer["Plugins.StatusRemoved"],
+        PluginStatus.Unsupported => _localizer["Plugins.StatusUnsupported"],
         _ => string.Empty,
     };
 

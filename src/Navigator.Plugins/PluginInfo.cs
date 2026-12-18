@@ -18,6 +18,12 @@ public enum PluginStatus
 
     /// <summary>Removed; its files are deleted on the next start.</summary>
     Removed,
+
+    /// <summary>
+    /// Installed, but this build of Navigator cannot load plugin packages (the native build, see
+    /// <see cref="PluginHost.SupportsPackages"/>). The files stay, so the standard build finds the plugin again.
+    /// </summary>
+    Unsupported,
 }
 
 /// <summary>Snapshot of one plugin for the UI (plugin shop "Installed" list).</summary>

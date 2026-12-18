@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:Class="Navigator.App.Theme.HighContrastLight">
   <!--
     High contrast light: black text on white, purple highlight (after Windows "Desert").
     ThemeService merges this dictionary after Tokens.axaml (later merged dictionaries win), on top of the Light variant,

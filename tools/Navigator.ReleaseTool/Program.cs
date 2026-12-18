@@ -10,7 +10,8 @@ using Navigator.Updater;
 //   manifest      --version X --commit SHA --channel stable --assets dist [--notes notes.md] --out update-manifest.json
 //   checksums     --assets dist --out SHA256SUMS.txt
 //   sign          --manifest update-manifest.json --out update-manifest.json.sig   (key in UPDATE_SIGNING_KEY)
-//   verify        --manifest update-manifest.json --assets dist [--require win-x64,linux-x64] [--public-key KEY --signature FILE]
+//   verify        --manifest update-manifest.json --assets dist [--require win-x64,linux-x64] [--require-aot win-x64,linux-x64]
+//                 [--public-key KEY --signature FILE]      (--require-aot: these RIDs must also have their native packages)
 //   verify-signature --file plugin-catalog.json --public-key KEY --signature plugin-catalog.json.sig
 //   plugin-catalog --packages artifacts/plugins --app-version X --out plugin-catalog.json   (plugin shop list; sign it with "sign")
 //   keygen
@@ -76,7 +77,8 @@ try
             var bytes = File.ReadAllBytes(manifestPath);
             var manifest = UpdateManifest.Parse(bytes);
             var required = (options.GetValueOrDefault("require") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var problems = (await ReleaseLogic.VerifyAsync(manifest, Required(options, "assets"), required)).ToList();
+            var requiredAot = (options.GetValueOrDefault("require-aot") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var problems = (await ReleaseLogic.VerifyAsync(manifest, Required(options, "assets"), required, requiredAot)).ToList();
 
             if (options.ContainsKey("public-key"))
             {

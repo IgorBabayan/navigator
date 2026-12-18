@@ -49,6 +49,87 @@ public sealed class UpdaterTests
         Assert.IsNull(UpdateAssetSelector.Select(manifest, "linux-x64", InstallationKind.LinuxPackageManaged));
     }
 
+    private static UpdateManifest ManifestWithBothVariants() => Manifest("1.2.0",
+        ("Navigator-1.2.0-win-x64-setup.exe", "win-x64", AssetKinds.Installer),
+        ("Navigator-1.2.0-win-x64-portable.zip", "win-x64", AssetKinds.Portable),
+        ("Navigator-1.2.0-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage),
+        ("Navigator-1.2.0-linux-x64.tar.gz", "linux-x64", AssetKinds.Portable),
+        ("Navigator-1.2.0-win-x64-aot-setup.exe", "win-x64", "installer-aot"),
+        ("Navigator-1.2.0-win-x64-aot-portable.zip", "win-x64", "portable-aot"),
+        ("Navigator-1.2.0-linux-x64-aot.AppImage", "linux-x64", "appimage-aot"),
+        ("Navigator-1.2.0-linux-x64-aot.tar.gz", "linux-x64", "portable-aot"));
+
+    [TestMethod]
+    [DataRow(InstallationKind.WindowsInstaller, "win-x64", "Navigator-1.2.0-win-x64-setup.exe", "Navigator-1.2.0-win-x64-aot-setup.exe")]
+    [DataRow(InstallationKind.WindowsPortable, "win-x64", "Navigator-1.2.0-win-x64-portable.zip", "Navigator-1.2.0-win-x64-aot-portable.zip")]
+    [DataRow(InstallationKind.LinuxAppImage, "linux-x64", "Navigator-1.2.0-linux-x64.AppImage", "Navigator-1.2.0-linux-x64-aot.AppImage")]
+    [DataRow(InstallationKind.LinuxPortable, "linux-x64", "Navigator-1.2.0-linux-x64.tar.gz", "Navigator-1.2.0-linux-x64-aot.tar.gz")]
+    public void AssetSelection_EachBuildVariantGetsItsOwnPackage(InstallationKind kind, string rid, string standard, string aot)
+    {
+        var manifest = ManifestWithBothVariants();
+
+        Assert.AreEqual(standard, UpdateAssetSelector.Select(manifest, rid, kind, BuildVariant.Standard)?.Name);
+        Assert.AreEqual(aot, UpdateAssetSelector.Select(manifest, rid, kind, BuildVariant.Aot)?.Name);
+        Assert.AreEqual(standard, UpdateAssetSelector.Select(manifest, rid, kind)?.Name,
+            "Versions released before the native packages existed pick one asset by RID and kind: there must still be exactly one.");
+    }
+
+    [TestMethod]
+    public void AssetSelection_NeverCrossesBuildVariants()
+    {
+        var standardOnly = Manifest("1.2.0",
+            ("Navigator-1.2.0-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage),
+            ("Navigator-1.2.0-linux-x64.tar.gz", "linux-x64", AssetKinds.Portable));
+        Assert.IsNull(UpdateAssetSelector.Select(standardOnly, "linux-x64", InstallationKind.LinuxAppImage, BuildVariant.Aot),
+            "A native copy must not be replaced by the standard build.");
+
+        var aotOnly = Manifest("1.2.0", ("Navigator-1.2.0-linux-x64-aot.AppImage", "linux-x64", "appimage-aot"));
+        Assert.IsNull(UpdateAssetSelector.Select(aotOnly, "linux-x64", InstallationKind.LinuxAppImage, BuildVariant.Standard),
+            "A standard copy must not be replaced by the native build (it would lose its plugins).");
+
+        // The declared kind and the file name must agree, as for the standard packages.
+        var mislabelled = Manifest("1.2.0", ("Navigator-1.2.0-linux-x64.AppImage", "linux-x64", "appimage-aot"));
+        Assert.IsNull(UpdateAssetSelector.Select(mislabelled, "linux-x64", InstallationKind.LinuxAppImage, BuildVariant.Aot));
+    }
+
+    [TestMethod]
+    public void BuildVariant_KindsAndTheRunningVariant()
+    {
+        Assert.AreEqual("installer", AssetKinds.For(AssetKinds.Installer, BuildVariant.Standard));
+        Assert.AreEqual("installer-aot", AssetKinds.For(AssetKinds.Installer, BuildVariant.Aot));
+        Assert.AreEqual("portable-aot", AssetKinds.For(AssetKinds.Portable, BuildVariant.Aot));
+        Assert.AreEqual("appimage-aot", AssetKinds.For(AssetKinds.AppImage, BuildVariant.Aot));
+        Assert.AreEqual(BuildVariant.Standard, BuildVariants.Current, "The tests run on the .NET runtime, like the standard build.");
+    }
+
+    [TestMethod]
+    public async Task UpdateService_ANativeCopyUpdatesOnlyToANativePackage()
+    {
+        using var temp = new TempDirectory();
+        var configuration = new UpdateConfiguration("o/r", null, SemVersion.Parse("1.0.0"));
+        UpdateService Service(UpdateManifest manifest, BuildVariant variant) => new(configuration, "linux-x64", InstallationKind.LinuxAppImage, temp.Combine("downloads"),
+            new HttpClient(new FakeHttpHandler()), new FixedSource(manifest), variant: variant);
+
+        var both = await Service(ManifestWithBothVariants(), BuildVariant.Aot).CheckAsync(includePrereleases: false, CancellationToken.None);
+        Assert.AreEqual(UpdateCheckStatus.UpdateAvailable, both.Status);
+        Assert.AreEqual("Navigator-1.2.0-linux-x64-aot.AppImage", both.Asset?.Name);
+
+        var standard = await Service(ManifestWithBothVariants(), BuildVariant.Standard).CheckAsync(includePrereleases: false, CancellationToken.None);
+        Assert.AreEqual("Navigator-1.2.0-linux-x64.AppImage", standard.Asset?.Name);
+
+        var withoutNative = Manifest("1.2.0", ("Navigator-1.2.0-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage));
+        var manual = await Service(withoutNative, BuildVariant.Aot).CheckAsync(includePrereleases: false, CancellationToken.None);
+        Assert.AreEqual(UpdateCheckStatus.ManualUpdateRequired, manual.Status, "The release is shown, but the standard package is not installed over a native copy.");
+        Assert.IsNull(manual.Asset);
+    }
+
+    private sealed class FixedSource(UpdateManifest manifest) : IReleaseSource
+    {
+        public Task<AvailableRelease?> FindNewerReleaseAsync(SemVersion current, bool includePrereleases, CancellationToken cancellationToken)
+            => Task.FromResult<AvailableRelease?>(new AvailableRelease(SemVersion.Parse(manifest.Version), manifest, new Uri("https://github.com/o/r/releases"),
+                null, new Dictionary<string, Uri>(), SignatureVerified: false));
+    }
+
     [TestMethod]
     public void Signature_VerifiesAndDetectsTampering()
     {
@@ -323,6 +404,10 @@ public sealed class ReleaseToolTests
     [DataRow("Navigator-1.0.0-win-arm64-portable.zip", "win-arm64", AssetKinds.Portable)]
     [DataRow("Navigator-1.0.0-linux-x64.AppImage", "linux-x64", AssetKinds.AppImage)]
     [DataRow("Navigator-1.0.0-linux-arm64.tar.gz", "linux-arm64", AssetKinds.Portable)]
+    [DataRow("Navigator-1.0.0-win-x64-aot-setup.exe", "win-x64", "installer-aot")]
+    [DataRow("Navigator-1.0.0-win-arm64-aot-portable.zip", "win-arm64", "portable-aot")]
+    [DataRow("Navigator-1.0.0-linux-x64-aot.AppImage", "linux-x64", "appimage-aot")]
+    [DataRow("Navigator-1.0.0-linux-arm64-aot.tar.gz", "linux-arm64", "portable-aot")]
     public void ClassifyAsset_RecognisesPackages(string name, string rid, string kind)
         => Assert.AreEqual((rid, kind), ReleaseLogic.ClassifyAsset(name, "1.0.0"));
 
@@ -332,6 +417,8 @@ public sealed class ReleaseToolTests
         Assert.IsNull(ReleaseLogic.ClassifyAsset("SHA256SUMS.txt", "1.0.0"));
         Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-0.9.0-win-x64-setup.exe", "1.0.0"));
         Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-win-x64.zip", "1.0.0"));
+        Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-win-x64-native-setup.exe", "1.0.0"), "\"aot\" is the only package variant");
+        Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-aot-win-x64-setup.exe", "1.0.0"));
         Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-osx-arm64.zip", "1.0.0"), "macOS packages are no longer published");
         Assert.IsNull(ReleaseLogic.ClassifyAsset("Navigator-1.0.0-osx-x64.dmg", "1.0.0"), "macOS packages are no longer published");
     }
@@ -360,5 +447,34 @@ public sealed class ReleaseToolTests
 
         var sums = await ReleaseLogic.BuildChecksumsAsync(temp.Path);
         StringAssert.Contains(sums, "  README.txt\n");
+    }
+
+    [TestMethod]
+    public async Task Manifest_ListsNativePackagesUnderTheirOwnKinds_AndVerifyRequiresThem()
+    {
+        using var temp = new TempDirectory();
+        string[] files =
+        [
+            "Navigator-1.0.0-linux-x64.AppImage", "Navigator-1.0.0-linux-x64.tar.gz", "Navigator-1.0.0-linux-x64-aot.AppImage", "Navigator-1.0.0-linux-x64-aot.tar.gz",
+            "Navigator-1.0.0-win-x64-setup.exe", "Navigator-1.0.0-win-x64-portable.zip", "Navigator-1.0.0-win-x64-aot-setup.exe",
+        ];
+        foreach (var file in files)
+            temp.CreateFile(file, file);
+
+        var manifest = await ReleaseLogic.BuildManifestAsync("1.0.0", "sha", "stable", temp.Path, null, DateTimeOffset.UnixEpoch);
+        Assert.AreEqual(files.Length, manifest.Assets.Count);
+        Assert.AreEqual("appimage-aot", manifest.Assets.Single(a => a.Name == "Navigator-1.0.0-linux-x64-aot.AppImage").Kind);
+        Assert.AreEqual(1, manifest.Assets.Count(a => a is { Rid: "linux-x64", Kind: AssetKinds.AppImage }), "one standard AppImage, as before");
+
+        // The published JSON is what installed copies read: it must round-trip with the new kinds.
+        var parsed = UpdateManifest.Parse(Encoding.UTF8.GetBytes(manifest.Serialize()));
+        Assert.AreEqual("Navigator-1.0.0-linux-x64-aot.tar.gz", UpdateAssetSelector.Select(parsed, "linux-x64", InstallationKind.LinuxPortable, BuildVariant.Aot)?.Name);
+
+        Assert.AreEqual(0, (await ReleaseLogic.VerifyAsync(manifest, temp.Path, ["linux-x64", "win-x64"], ["linux-x64"])).Count);
+        var problems = await ReleaseLogic.VerifyAsync(manifest, temp.Path, ["linux-x64", "win-x64"], ["linux-x64", "win-x64", "linux-arm64"]);
+        CollectionAssert.AreEquivalent(
+            new[] { "no portable-aot package for win-x64", "no appimage-aot package for linux-arm64", "no portable-aot package for linux-arm64" },
+            problems.ToArray());
+        Assert.AreEqual(0, (await ReleaseLogic.VerifyAsync(manifest, temp.Path, ["linux-x64", "win-x64"])).Count, "native packages are required only when asked for");
     }
 }

@@ -75,11 +75,18 @@ public static class InstallationDetector
 public static class UpdateAssetSelector
 {
     public static ManifestAsset? Select(UpdateManifest manifest, string runtimeIdentifier, InstallationKind kind)
+        => Select(manifest, runtimeIdentifier, kind, BuildVariant.Standard);
+
+    /// <summary>
+    /// The package of the same RID, installation kind and build variant. A standard copy never gets a native package
+    /// and a native copy never gets a standard one: a release without the matching package offers no self-update.
+    /// </summary>
+    public static ManifestAsset? Select(UpdateManifest manifest, string runtimeIdentifier, InstallationKind kind, BuildVariant variant)
     {
         var (assetKind, suffix) = kind switch
         {
             InstallationKind.WindowsInstaller => (AssetKinds.Installer, "-setup.exe"),
-            InstallationKind.WindowsPortable => (AssetKinds.Portable, ".zip"),
+            InstallationKind.WindowsPortable => (AssetKinds.Portable, variant == BuildVariant.Aot ? "-portable.zip" : ".zip"),
             InstallationKind.LinuxAppImage => (AssetKinds.AppImage, ".AppImage"),
             InstallationKind.LinuxPortable => (AssetKinds.Portable, ".tar.gz"),
             _ => (null, null),
@@ -88,7 +95,11 @@ public static class UpdateAssetSelector
         if (assetKind is null)
             return null;
 
-        // Both the declared kind/RID and the file extension must agree; anything unexpected is rejected.
+        assetKind = AssetKinds.For(assetKind, variant);
+        if (variant == BuildVariant.Aot)
+            suffix = AssetKinds.AotSuffix + suffix;
+
+        // Both the declared kind/RID and the file name ending must agree; anything unexpected is rejected.
         return manifest.Assets.SingleOrDefault(a =>
             string.Equals(a.Rid, runtimeIdentifier, StringComparison.Ordinal)
             && string.Equals(a.Kind, assetKind, StringComparison.Ordinal)

@@ -208,21 +208,31 @@ jobs:
           echo "::error::Could not reserve a release version"; exit 1
 
   build:
-    name: Package ${{ matrix.rid }}
+    # Every platform is packaged twice: the standard build (.NET runtime, loads plugin packages) and the native build
+    # (variant "aot": Native AOT, one native executable, faster start, built-in plugins only). The native packages
+    # carry "-aot" in their names; an installed copy updates only to a package of its own variant.
+    name: Package ${{ matrix.rid }}${{ matrix.variant && format(' ({0})', matrix.variant) || '' }}
     needs: [test, prepare]
     strategy:
       fail-fast: true
       matrix:
         include:
-          - { rid: win-x64, os: windows-latest, arch: x64 }
-          - { rid: win-arm64, os: windows-latest, arch: arm64 }
-          - { rid: linux-x64, os: ubuntu-22.04, arch: x86_64 }
-          - { rid: linux-arm64, os: ubuntu-22.04-arm, arch: aarch64 }
+          - { rid: win-x64, os: windows-latest, arch: x64, variant: "" }
+          - { rid: win-arm64, os: windows-latest, arch: arm64, variant: "" }
+          - { rid: linux-x64, os: ubuntu-22.04, arch: x86_64, variant: "" }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm, arch: aarch64, variant: "" }
+          - { rid: win-x64, os: windows-latest, arch: x64, variant: aot }
+          - { rid: win-arm64, os: windows-latest, arch: arm64, variant: aot }
+          - { rid: linux-x64, os: ubuntu-22.04, arch: x86_64, variant: aot }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm, arch: aarch64, variant: aot }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       RID: ${{ matrix.rid }}
+      VARIANT: ${{ matrix.variant }}
+      # Native AOT compiles and links with the platform toolchain; nothing else differs from the standard publish.
+      PUBLISH_VARIANT: ${{ matrix.variant == 'aot' && '-p:PublishAot=true' || '' }}
       HAS_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -232,6 +242,10 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Native AOT toolchain (Linux)
+        if: matrix.variant == 'aot' && startsWith(matrix.rid, 'linux-')
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev > /dev/null
+
       - name: Publish (self-contained)
         shell: bash
         env:
@@ -239,12 +253,12 @@ jobs:
         run: >
           dotnet publish src/Navigator.App/Navigator.App.csproj -c Release -r "$RID" --self-contained true
           -p:AppVersion="$VERSION" -p:UpdateRepository="${{ github.repository }}" -p:UpdatePublicKey="$UPDATE_PUBLIC_KEY"
-          -p:ContinuousIntegrationBuild=true -o "publish/$RID"
+          -p:ContinuousIntegrationBuild=true $PUBLISH_VARIANT -o "publish/$RID"
 
       - name: Package (Windows)
         if: startsWith(matrix.rid, 'win-')
         shell: pwsh
-        run: ./installer/windows/package.ps1 -Version $env:VERSION -Rid $env:RID -PublishDir "publish/$env:RID" -OutputDir dist
+        run: ./installer/windows/package.ps1 -Version $env:VERSION -Rid $env:RID -PublishDir "publish/$env:RID" -OutputDir dist -Variant "$env:VARIANT"
 
       - name: Sign (Windows, when configured)
         if: startsWith(matrix.rid, 'win-') && env.HAS_WINDOWS_CERTIFICATE == 'true'
@@ -258,11 +272,11 @@ jobs:
         if: startsWith(matrix.rid, 'linux-')
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2 file > /dev/null
-          bash ./installer/linux/package.sh "$VERSION" "$RID" "${{ matrix.arch }}" "publish/$RID" dist
+          bash ./installer/linux/package.sh "$VERSION" "$RID" "${{ matrix.arch }}" "publish/$RID" dist "$VARIANT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: packages-${{ matrix.rid }}
+          name: packages-${{ matrix.rid }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
@@ -322,6 +336,7 @@ jobs:
           tool sign --manifest dist/plugin-catalog.json --out dist/plugin-catalog.json.sig
           tool checksums --assets dist --out dist/SHA256SUMS.txt
           verify_args=(--manifest dist/update-manifest.json --assets dist --require win-x64,win-arm64,linux-x64,linux-arm64
+            --require-aot win-x64,win-arm64,linux-x64,linux-arm64
             --public-key "$UPDATE_PUBLIC_KEY" --signature dist/update-manifest.json.sig)
           tool verify "${verify_args[@]}"
           tool verify-signature --file dist/plugin-catalog.json --public-key "$UPDATE_PUBLIC_KEY" --signature dist/plugin-catalog.json.sig

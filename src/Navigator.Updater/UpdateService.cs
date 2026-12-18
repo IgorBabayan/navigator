@@ -31,19 +31,21 @@ public sealed class UpdateService
     private readonly string _downloadDirectory;
     private readonly string _runtimeIdentifier;
     private readonly Func<InstallationKind, string, IUpdateInstaller?> _createInstaller;
+    private readonly BuildVariant _variant;
     private IUpdateInstaller? _prepared;
 
     public UpdateService(UpdateConfiguration configuration, IPlatformInfo platform, string downloadDirectory, HttpClient? http = null)
         : this(configuration, platform.RuntimeIdentifier,
             InstallationDetector.Detect(configuration, platform.OperatingSystem, AppContext.BaseDirectory, Environment.GetEnvironmentVariable),
-            downloadDirectory, http ?? CreateHttpClient(configuration.CurrentVersion))
+            downloadDirectory, http ?? CreateHttpClient(configuration.CurrentVersion), variant: BuildVariants.Current)
     {
     }
 
     internal UpdateService(UpdateConfiguration configuration, string runtimeIdentifier, InstallationKind installation, string downloadDirectory, HttpClient http,
-        IReleaseSource? source = null, Func<InstallationKind, string, IUpdateInstaller?>? createInstaller = null)
+        IReleaseSource? source = null, Func<InstallationKind, string, IUpdateInstaller?>? createInstaller = null, BuildVariant variant = BuildVariant.Standard)
     {
         _createInstaller = createInstaller ?? UpdateInstallerFactory.Create;
+        _variant = variant;
         _configuration = configuration;
         _runtimeIdentifier = runtimeIdentifier;
         Installation = installation;
@@ -74,7 +76,7 @@ public sealed class UpdateService
             if (release is null)
                 return new UpdateCheckResult(UpdateCheckStatus.UpToDate);
 
-            var asset = UpdateAssetSelector.Select(release.Manifest, _runtimeIdentifier, Installation);
+            var asset = UpdateAssetSelector.Select(release.Manifest, _runtimeIdentifier, Installation, _variant);
             return asset is null || !UpdateAssetSelector.SupportsSelfUpdate(Installation)
                 ? new UpdateCheckResult(UpdateCheckStatus.ManualUpdateRequired, release)
                 : new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable, release, asset);

@@ -5,6 +5,9 @@
   -->
   <PropertyGroup>
     <RootNamespace>Navigator.Plugins</RootNamespace>
+    <!-- Analyzers only: the standard build reports what would break the native (Native AOT) build. -->
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Navigator.Core\Navigator.Core.csproj" />

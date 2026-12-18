@@ -75,31 +75,49 @@ jobs:
           retention-days: 14
 
   publish-smoke:
-    # Cross-platform compatibility: every shipping runtime identifier must publish self-contained.
+    # Cross-platform compatibility: every shipping runtime identifier must publish self-contained, as the standard
+    # build and as the native build (variant "aot": Native AOT), exactly as the release workflow publishes them.
     # Gated on the test job (every OS of its matrix): nothing is built for publishing until all tests pass.
-    name: Publish ${{ matrix.rid }}
+    name: Publish ${{ matrix.rid }}${{ matrix.variant && format(' ({0})', matrix.variant) || '' }}
     needs: [quality, test]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { rid: win-x64, os: windows-latest }
-          - { rid: win-arm64, os: windows-latest }
-          - { rid: linux-x64, os: ubuntu-22.04 }
-          - { rid: linux-arm64, os: ubuntu-22.04-arm }
+          - { rid: win-x64, os: windows-latest, variant: "" }
+          - { rid: win-arm64, os: windows-latest, variant: "" }
+          - { rid: linux-x64, os: ubuntu-22.04, variant: "" }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm, variant: "" }
+          - { rid: win-x64, os: windows-latest, variant: aot }
+          - { rid: win-arm64, os: windows-latest, variant: aot }
+          - { rid: linux-x64, os: ubuntu-22.04, variant: aot }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm, variant: aot }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      # Warnings are errors here as in the release build, so a trim/AOT warning fails the pull request, not the release.
+      PUBLISH_VARIANT: ${{ matrix.variant == 'aot' && '-p:PublishAot=true -p:ContinuousIntegrationBuild=true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Native AOT toolchain (Linux)
+        if: matrix.variant == 'aot' && startsWith(matrix.rid, 'linux-')
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev xvfb > /dev/null
       - name: Publish
         shell: bash
-        run: dotnet publish src/Navigator.App/Navigator.App.csproj -c Release -r "${{ matrix.rid }}" --self-contained true -o "publish/${{ matrix.rid }}"
+        run: dotnet publish src/Navigator.App/Navigator.App.csproj -c Release -r "${{ matrix.rid }}" --self-contained true $PUBLISH_VARIANT -o "publish/${{ matrix.rid }}"
       - name: Check output
         shell: bash
         run: |
           exe="publish/${{ matrix.rid }}/Navigator"
           [[ "${{ matrix.rid }}" == win-* ]] && exe="$exe.exe"
           test -f "$exe" || { echo "::error::$exe was not produced"; exit 1; }
+          if [ "${{ matrix.variant }}" = "aot" ] && compgen -G "publish/${{ matrix.rid }}/Navigator*.dll" > /dev/null; then
+            echo "::error::The native build still contains managed assemblies"; exit 1
+          fi
+      - name: Start the native build (Linux)
+        # Trimming problems only show when the program runs: the window must reach its first frame.
+        if: matrix.variant == 'aot' && startsWith(matrix.rid, 'linux-')
+        run: bash ./installer/linux/smoke.sh "publish/${{ matrix.rid }}/Navigator"

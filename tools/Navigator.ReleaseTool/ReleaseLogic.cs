@@ -70,10 +70,13 @@ public static partial class ReleaseLogic
         return set.Contains("release:major") ? VersionBump.Major : set.Contains("release:minor") ? VersionBump.Minor : VersionBump.Patch;
     }
 
-    [GeneratedRegex(@"^Navigator-(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(?<rid>(?:win|linux)-(?:x64|arm64))(?<suffix>-setup\.exe|-portable\.zip|\.AppImage|\.tar\.gz)$")]
+    [GeneratedRegex(@"^Navigator-(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(?<rid>(?:win|linux)-(?:x64|arm64))(?<aot>-aot)?(?<suffix>-setup\.exe|-portable\.zip|\.AppImage|\.tar\.gz)$")]
     private static partial Regex AssetNamePattern();
 
-    /// <summary>Classifies a release file by its name. Returns null for files that are not installable packages.</summary>
+    /// <summary>
+    /// Classifies a release file by its name. Returns null for files that are not installable packages. A native
+    /// package ("…-win-x64-aot-setup.exe") gets the kind of its variant ("installer-aot"), see <see cref="AssetKinds.For"/>.
+    /// </summary>
     public static (string Rid, string Kind)? ClassifyAsset(string fileName, string version)
     {
         var match = AssetNamePattern().Match(fileName);
@@ -90,7 +93,8 @@ public static partial class ReleaseLogic
             _ => null,
         };
 
-        return kind is null ? null : (rid, kind);
+        var variant = match.Groups["aot"].Success ? BuildVariant.Aot : BuildVariant.Standard;
+        return kind is null ? null : (rid, AssetKinds.For(kind, variant));
     }
 
     public static async Task<UpdateManifest> BuildManifestAsync(string version, string commit, string channel, string assetsDirectory, string? notes, DateTimeOffset publishedAt)
@@ -167,7 +171,16 @@ public static partial class ReleaseLogic
     }
 
     /// <summary>Checks that every manifest asset exists with the right size and hash. Returns the list of problems.</summary>
-    public static async Task<IReadOnlyList<string>> VerifyAsync(UpdateManifest manifest, string assetsDirectory, IReadOnlyCollection<string> requiredRids)
+    public static Task<IReadOnlyList<string>> VerifyAsync(UpdateManifest manifest, string assetsDirectory, IReadOnlyCollection<string> requiredRids)
+        => VerifyAsync(manifest, assetsDirectory, requiredRids, []);
+
+    /// <summary>
+    /// As above, and every RID in <paramref name="requiredAotRids"/> must also have both of its native packages
+    /// (installer and portable on Windows, AppImage and portable on Linux): a native copy updates only from the native
+    /// package of its own kind, so one missing file would leave those installations without the update.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> VerifyAsync(UpdateManifest manifest, string assetsDirectory, IReadOnlyCollection<string> requiredRids,
+        IReadOnlyCollection<string> requiredAotRids)
     {
         var problems = new List<string>();
         foreach (var asset in manifest.Assets)
@@ -189,6 +202,17 @@ public static partial class ReleaseLogic
         {
             if (!manifest.Assets.Any(a => a.Rid == rid))
                 problems.Add($"no package for {rid}");
+        }
+
+        foreach (var rid in requiredAotRids)
+        {
+            string[] kinds = rid.StartsWith("win-", StringComparison.Ordinal) ? [AssetKinds.Installer, AssetKinds.Portable] : [AssetKinds.AppImage, AssetKinds.Portable];
+            foreach (var kind in kinds)
+            {
+                var aotKind = AssetKinds.For(kind, BuildVariant.Aot);
+                if (!manifest.Assets.Any(a => a.Rid == rid && a.Kind == aotKind))
+                    problems.Add($"no {aotKind} package for {rid}");
+            }
         }
 
         return problems;

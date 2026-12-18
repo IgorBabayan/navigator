@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
 # Packages a published Linux build as an AppImage and a portable tar.gz.
-# Usage: installer/linux/package.sh <version> <rid> <appimage-arch> <publish-dir> <output-dir>
+# Usage: installer/linux/package.sh <version> <rid> <appimage-arch> <publish-dir> <output-dir> [variant]
 #   e.g. installer/linux/package.sh 1.2.3 linux-x64 x86_64 publish/linux-x64 dist
+#        installer/linux/package.sh 1.2.3 linux-x64 x86_64 publish/linux-x64-aot dist aot
+# The optional variant "aot" packages the native (Native AOT) build: the files are named
+# Navigator-<version>-<rid>-aot.AppImage / .tar.gz, which is how the updater and the release tool tell them apart.
 # The AppImage structure follows the approach of the ED Assistant workflow (same author), see docs/SOURCE_ORIGINALITY.md.
 set -euo pipefail
 
-VERSION="$1"; RID="$2"; ARCH="$3"; PUBLISH="$4"; OUT="$5"
+VERSION="$1"; RID="$2"; ARCH="$3"; PUBLISH="$4"; OUT="$5"; VARIANT="${6:-}"
+case "$VARIANT" in
+  "")  PACKAGE="Navigator-$VERSION-$RID" ;;
+  aot) PACKAGE="Navigator-$VERSION-$RID-aot" ;;
+  *) echo "::error::Unknown package variant '$VARIANT' (expected nothing or 'aot')"; exit 1 ;;
+esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 APP_ID="io.github.igorbabayan.Navigator"
@@ -29,7 +37,7 @@ cp -a "$PUBLISH/." "$PORTABLE/"
 touch "$PORTABLE/.navigator-portable"
 chmod +x "$PORTABLE/Navigator"
 normalize_permissions "$PORTABLE"
-tar -C "$WORK" -czf "$OUT/Navigator-$VERSION-$RID.tar.gz" Navigator
+tar -C "$WORK" -czf "$OUT/$PACKAGE.tar.gz" Navigator
 
 # ── AppImage ─────────────────────────────────────────────────────
 APPDIR="$WORK/Navigator.AppDir"
@@ -63,7 +71,7 @@ curl -fsSL -o "$TOOL" "https://github.com/AppImage/appimagetool/releases/downloa
 echo "$APPIMAGETOOL_SHA256  $TOOL" | sha256sum -c --quiet - || { echo "::error::appimagetool $APPIMAGETOOL_VERSION ($ARCH) failed hash verification"; exit 1; }
 chmod +x "$TOOL"
 export ARCH VERSION
-"$TOOL" --appimage-extract-and-run --no-appstream "$APPDIR" "$OUT/Navigator-$VERSION-$RID.AppImage"
-chmod +x "$OUT/Navigator-$VERSION-$RID.AppImage"
+"$TOOL" --appimage-extract-and-run --no-appstream "$APPDIR" "$OUT/$PACKAGE.AppImage"
+chmod +x "$OUT/$PACKAGE.AppImage"
 
 ls -la "$OUT"
