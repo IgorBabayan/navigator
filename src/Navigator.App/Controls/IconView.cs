@@ -7,8 +7,7 @@ namespace Navigator.App.Controls;
 
 /// <summary>
 /// Draws a catalog icon directly in Render: no child visuals, no template, no resource lookups per instance —
-/// the cheapest possible icon for virtualized lists. Material glyphs: colored layers keep their color, uncolored
-/// layers take Foreground.
+/// the cheapest possible icon for virtualized lists. Colored icons keep their color, the others take Foreground.
 /// When <see cref="SystemIcon"/> is set and the OS can draw it (Windows shell icons), that bitmap is drawn instead;
 /// the catalog icon (<see cref="Kind"/>) shows while it loads and wherever the OS has no such icon.
 /// </summary>
@@ -110,12 +109,9 @@ public sealed class IconView : Control
         context.DrawEllipse(BadgeBackdrop, null, center, (badge / 2) + 0.5, (badge / 2) + 0.5);
 
         var tint = BrushOf(BadgeTint) ?? Foreground ?? Brushes.Gray;
-        var scale = badge / 24.0;
+        var scale = badge / icon.Grid;
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(left, top)))
-        {
-            foreach (var (geometry, layerTint) in icon.Layers)
-                context.DrawGeometry(layerTint ?? tint, null, geometry);
-        }
+            context.DrawGeometry(icon.Brush ?? tint, null, icon.Geometry);
     }
 
     /// <summary>The shared brush of a "#RRGGBB" color (gray when it cannot be read); null for no color.</summary>
@@ -144,14 +140,10 @@ public sealed class IconView : Control
         if (icon is null)
             return;
 
-        var scale = size / 24.0;
+        var scale = size / icon.Grid;
         var offset = new Vector((Bounds.Width - size) / 2, (Bounds.Height - size) / 2);
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset)))
-        {
-            var foreground = Foreground ?? Brushes.Gray;
-            foreach (var (geometry, tint) in icon.Layers)
-                context.DrawGeometry(tint ?? foreground, null, geometry);
-        }
+            context.DrawGeometry(icon.Brush ?? Foreground ?? Brushes.Gray, null, icon.Geometry);
     }
 
     private bool TryRenderSystemIcon(DrawingContext context, string key, double size)
@@ -165,7 +157,7 @@ public sealed class IconView : Control
         {
             if (SystemIcons.MaskOf(bitmap) is { } mask)
             {
-                // A template icon takes the text color, like the Material glyphs around it.
+                // A template icon takes the text color, like the catalog icons around it.
                 using (context.PushOpacityMask(mask, rect))
                     context.DrawRectangle(Foreground ?? Brushes.Gray, null, rect);
             }

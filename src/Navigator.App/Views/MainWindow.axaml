@@ -217,7 +217,7 @@
         </Grid.ContextMenu>
         <StackPanel x:Name="CommandBar" Orientation="Horizontal" Spacing="2">
           <!-- Icons: OsGlyph draws the operating system's own picture (Explorer's icon font on Windows, the icon theme on
-               Linux); Kind is the Material fallback. -->
+               Linux); Kind is the fallback. -->
           <!-- "New" builds its menu when clicked: Folder, File, Shortcut and the document types the system registers. -->
           <Button x:Name="NewButton" Classes="subtle" IsEnabled="{Binding ActivePane.CanCreateFolders}" ToolTip.Tip="{c:Tr Command.New}" Click="OnNewMenuClick">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

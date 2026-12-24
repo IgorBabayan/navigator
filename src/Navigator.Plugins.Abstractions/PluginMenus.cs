@@ -20,7 +20,7 @@ public sealed record PluginMenuItem(string Title)
 {
     public static PluginMenuItem Separator { get; } = new(string.Empty) { IsSeparator = true };
 
-    /// <summary>Icon catalog key (Material Design Icons name); null for none.</summary>
+    /// <summary>Icon catalog key (see Navigator.Presentation.Icons.IconLibrary); unknown keys draw nothing; null for none.</summary>
     public string? IconKey { get; init; }
 
     /// <summary>

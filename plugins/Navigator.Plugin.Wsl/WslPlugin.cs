@@ -42,7 +42,7 @@ internal sealed record WslDistribution(string Name, int Version, bool IsDefault,
     /// </summary>
     public string RootPath(int windowsBuild) => (windowsBuild >= 22000 ? @"\\wsl.localhost\" : @"\\wsl$\") + Name + @"\";
 
-    /// <summary>A Material Design Icons name for the distribution's logo, or the penguin.</summary>
+    /// <summary>The icon catalog key of the distribution's logo, or the penguin.</summary>
     public string IconKey
     {
         get
