@@ -9,7 +9,7 @@ namespace Navigator.App.Controls;
 /// Toolbar and menu command icons from the operating system (<see cref="OsCommandIcons"/> lists which). On Windows they
 /// are glyphs of the system icon font — Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10 — the font File
 /// Explorer's command bar draws with; each glyph is turned into a geometry once and shared, so drawing one costs the same
-/// as a Material icon. Linux pictures come through <see cref="SystemIcons"/> with an "action:" key (theme
+/// as a catalog icon. Linux pictures come through <see cref="SystemIcons"/> with an "action:" key (theme
 /// action icons). Commands no system knows keep Navigator's own icon.
 /// </summary>
 internal static class OsGlyphs
@@ -40,11 +40,11 @@ internal static class OsGlyphs
                 var text = new FormattedText(code.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, EmSize, Brushes.Black);
                 shape = text.BuildGeometry(new Point(0, 0));
                 if (shape is null || shape.Bounds.Width <= 0 || shape.Bounds.Height <= 0)
-                    shape = null; // the font has no such glyph: the Material icon is drawn instead
+                    shape = null; // the font has no such glyph: the catalog icon is drawn instead
             }
             catch (Exception unusable) when (unusable is InvalidOperationException or ArgumentException or NotSupportedException)
             {
-                shape = null; // the font could not shape the glyph: the Material icon is drawn instead
+                shape = null; // the font could not shape the glyph: the catalog icon is drawn instead
             }
         }
 

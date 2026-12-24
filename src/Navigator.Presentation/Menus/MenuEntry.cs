@@ -53,7 +53,7 @@ public sealed class MenuEntry
 
     public string Label { get; set; } = string.Empty;
 
-    /// <summary>Icon catalog key (Material glyph); null for none.</summary>
+    /// <summary>Icon catalog key; null for none.</summary>
     public string? Glyph { get; init; }
 
     /// <summary>Color of the glyph as "#RRGGBB" (tags); null for the text color.</summary>

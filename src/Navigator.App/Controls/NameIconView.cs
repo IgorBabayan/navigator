@@ -56,10 +56,8 @@ public sealed class NameIconView : Control
         // Makes the whole square react to the pointer (tooltip), not only the strokes.
         context.FillRectangle(Brushes.Transparent, new Rect(0, top, IconSize, IconSize));
         var tint = IconView.BrushOf(shown.Tint) ?? Foreground ?? Brushes.Gray;
-        using (context.PushTransform(Matrix.CreateScale(IconSize / 24, IconSize / 24) * Matrix.CreateTranslation(0, top)))
-        {
-            foreach (var (geometry, layerTint) in icon.Layers)
-                context.DrawGeometry(layerTint ?? tint, null, geometry);
-        }
+        var scale = IconSize / icon.Grid;
+        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(0, top)))
+            context.DrawGeometry(icon.Brush ?? tint, null, icon.Geometry);
     }
 }
